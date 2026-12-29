@@ -18,7 +18,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
 
-        // Dashboard (automated Лист 1)
+        // Dashboard
         route.get("/", dashboard::index);
         route.patch("/household/debt", dashboard::update_debt);
 
