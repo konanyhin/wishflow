@@ -64,12 +64,27 @@ pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
 
     let mut meta = parse_product_html(&html, &base_url);
 
-    if status.as_u16() >= 400 && meta.title.is_none() && meta.price_minor.is_none() && meta.images.is_empty() {
-        meta.warning = Some(format!(
-            "This store blocked automated fetching (HTTP {}). You can still enter details and an image URL manually.",
-            status.as_u16()
-        ));
-    } else if meta.title.is_none() && meta.price_minor.is_none() && meta.images.is_empty() {
+    if is_bot_challenge_page(status.as_u16(), &html, meta.title.as_deref()) {
+        return UrlMetadata {
+            warning: Some(
+                "This store uses bot protection (e.g. Cloudflare) and blocked automated autofill. Please enter the item details manually."
+                    .into(),
+            ),
+            ..Default::default()
+        };
+    }
+
+    if status.as_u16() >= 400 && meta.price_minor.is_none() && meta.images.is_empty() {
+        return UrlMetadata {
+            warning: Some(format!(
+                "This store blocked automated autofill (HTTP {}). Please enter the item details manually.",
+                status.as_u16()
+            )),
+            ..Default::default()
+        };
+    }
+
+    if meta.title.is_none() && meta.price_minor.is_none() && meta.images.is_empty() {
         meta.warning = Some(
             "No product metadata was found on this page (it may require JavaScript or anti-bot verification).".into(),
         );
@@ -81,6 +96,17 @@ pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
 /// Parse product metadata (title, price, currency, and ordered candidate images) from HTML.
 pub fn parse_product_html(html: &str, base_url: &Url) -> UrlMetadata {
     let document = Html::parse_document(html);
+
+    let html_title = extract_element_text(&document, "title");
+    if is_bot_challenge_page(200, html, html_title.as_deref()) {
+        return UrlMetadata {
+            warning: Some(
+                "This store uses bot protection (e.g. Cloudflare) and blocked automated autofill. Please enter the item details manually."
+                    .into(),
+            ),
+            ..Default::default()
+        };
+    }
 
     let mut title: Option<String> = None;
     let mut price_minor: Option<i64> = None;
@@ -735,6 +761,55 @@ fn collapse_whitespace(input: &str) -> String {
     input.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn is_bot_challenge_page(status: u16, html: &str, title: Option<&str>) -> bool {
+    let lower_html = html.to_lowercase();
+
+    const HTML_MARKERS: &[&str] = &[
+        "cdn-cgi/challenge-platform",
+        "challenges.cloudflare.com",
+        "cf-turnstile",
+        "_cf_chl_opt",
+        "geo.captcha-delivery.com",
+        "px-captcha",
+        "checking your browser before accessing",
+        "enable javascript and cookies to continue",
+        "verify you are human",
+    ];
+    if HTML_MARKERS.iter().any(|marker| lower_html.contains(marker)) {
+        return true;
+    }
+
+    if let Some(raw_title) = title {
+        let normalized_title = raw_title.trim().to_lowercase();
+        const CHALLENGE_TITLES: &[&str] = &[
+            "just a moment...",
+            "just a moment",
+            "attention required!",
+            "attention required! | cloudflare",
+            "access denied",
+            "robot or human?",
+            "are you a robot?",
+            "security check",
+            "bot verification",
+            "ddos-guard",
+            "one more step",
+            "pardon our interruption",
+            "please wait...",
+            "verify you are human",
+            "cierpliwości...",
+            "chwileczkę...",
+        ];
+        if CHALLENGE_TITLES
+            .iter()
+            .any(|t| normalized_title == *t || normalized_title.starts_with(t))
+        {
+            return true;
+        }
+    }
+
+    matches!(status, 403 | 429 | 503) && lower_html.contains("cloudflare")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -809,6 +884,32 @@ mod tests {
         assert_eq!(meta.price_minor, Some(129_950));
         assert_eq!(meta.currency.as_deref(), Some("PLN"));
         assert_eq!(meta.image_url.as_deref(), Some("https://cdn.example.com/xm5.webp"));
+    }
+
+    #[test]
+    fn rejects_cloudflare_and_bot_challenge_pages() {
+        let cf_html = r#"
+        <!doctype html>
+        <html>
+          <head>
+            <title>Just a moment...</title>
+            <script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script>
+          </head>
+          <body><p>Enable JavaScript and cookies to continue</p></body>
+        </html>
+        "#;
+        let base = Url::parse("https://shop.pl/lampka-benq.html").unwrap();
+        let meta = parse_product_html(cf_html, &base);
+
+        assert!(meta.title.is_none());
+        assert!(meta.price_minor.is_none());
+        assert!(meta.images.is_empty());
+        assert!(meta.warning.is_some());
+
+        let akamai_html = "<html><head><title>Access Denied</title></head><body>Denied</body></html>";
+        let meta2 = parse_product_html(akamai_html, &base);
+        assert!(meta2.title.is_none());
+        assert!(meta2.warning.is_some());
     }
 
     #[test]
