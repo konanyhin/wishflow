@@ -594,83 +594,101 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                 :ui="isGroupCollapsed(group.id) ? { body: 'hidden', header: 'border-b-0' } : undefined"
             >
                 <template #header>
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 min-w-0 flex-1">
-                            <span
-                                class="group-drag-handle inline-flex items-center justify-center p-1 -ml-1 rounded text-muted hover:text-highlighted cursor-grab active:cursor-grabbing shrink-0"
-                                title="Drag to reorder group"
-                                aria-label="Drag to reorder group"
-                            >
-                                <UIcon name="i-lucide-grip-vertical" class="size-4" />
-                            </span>
-                            <UButton
-                                size="sm"
-                                variant="ghost"
-                                color="neutral"
-                                icon="i-lucide-chevron-down"
-                                :aria-label="isGroupCollapsed(group.id) ? 'Expand group' : 'Collapse group'"
-                                :aria-expanded="!isGroupCollapsed(group.id)"
-                                :ui="{
-                                    leadingIcon: [
-                                        'transition-transform duration-150',
-                                        isGroupCollapsed(group.id) ? '-rotate-90' : '',
-                                    ],
-                                }"
-                                class="shrink-0"
-                                @click="toggleGroupCollapsed(group.id)"
-                            />
-                            <button
-                                type="button"
-                                class="text-base sm:text-lg font-semibold text-highlighted hover:text-primary transition-colors text-left truncate"
-                                @click="toggleGroupCollapsed(group.id)"
-                            >
-                                {{ group.name }}
-                            </button>
-                            <UBadge size="sm" color="neutral" variant="soft" class="tabular-nums shrink-0">
-                                {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
-                            </UBadge>
-                            <UBadge
-                                size="sm"
-                                :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
-                                variant="subtle"
-                                class="hidden sm:inline-flex shrink-0"
-                            >
-                                {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
-                            </UBadge>
-                            <UBadge
-                                v-if="group.target_date"
-                                size="sm"
-                                color="info"
-                                variant="soft"
-                                icon="i-lucide-calendar"
-                                class="hidden md:inline-flex shrink-0"
-                            >
-                                {{ group.target_date }}
-                            </UBadge>
-                        </div>
-
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <span class="text-sm sm:text-base font-semibold text-highlighted tabular-nums mr-1">
-                                {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
-                            </span>
-                            <UButton
-                                size="sm"
-                                variant="ghost"
-                                color="neutral"
-                                icon="i-lucide-plus"
-                                aria-label="Add item to group"
-                                class="hidden sm:inline-flex"
-                                @click="openCreateItem(group.id)"
-                            />
-                            <UDropdownMenu :items="groupMenuItems(group)">
+                    <div class="space-y-1.5 sm:space-y-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                                <span
+                                    class="group-drag-handle inline-flex items-center justify-center p-1 -ml-1 rounded text-muted hover:text-highlighted cursor-grab active:cursor-grabbing shrink-0"
+                                    title="Drag to reorder group"
+                                    aria-label="Drag to reorder group"
+                                >
+                                    <UIcon name="i-lucide-grip-vertical" class="size-4" />
+                                </span>
                                 <UButton
                                     size="sm"
                                     variant="ghost"
                                     color="neutral"
-                                    icon="i-lucide-ellipsis-vertical"
-                                    aria-label="Group actions"
+                                    icon="i-lucide-chevron-down"
+                                    :aria-label="isGroupCollapsed(group.id) ? 'Expand group' : 'Collapse group'"
+                                    :aria-expanded="!isGroupCollapsed(group.id)"
+                                    :ui="{
+                                        leadingIcon: [
+                                            'transition-transform duration-150',
+                                            isGroupCollapsed(group.id) ? '-rotate-90' : '',
+                                        ],
+                                    }"
+                                    class="shrink-0"
+                                    @click="toggleGroupCollapsed(group.id)"
                                 />
-                            </UDropdownMenu>
+                                <button
+                                    type="button"
+                                    class="text-base sm:text-lg font-semibold text-highlighted hover:text-primary transition-colors text-left truncate"
+                                    @click="toggleGroupCollapsed(group.id)"
+                                >
+                                    {{ group.name }}
+                                </button>
+                                <UBadge size="sm" color="neutral" variant="soft" class="tabular-nums shrink-0">
+                                    {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
+                                </UBadge>
+                                <UBadge
+                                    size="sm"
+                                    :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
+                                    variant="subtle"
+                                    class="hidden sm:inline-flex shrink-0"
+                                >
+                                    {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
+                                </UBadge>
+                                <UBadge
+                                    v-if="group.target_date"
+                                    size="sm"
+                                    color="info"
+                                    variant="soft"
+                                    icon="i-lucide-calendar"
+                                    class="hidden md:inline-flex shrink-0"
+                                >
+                                    {{ group.target_date }}
+                                </UBadge>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span
+                                    class="hidden sm:inline-block text-base font-semibold text-highlighted tabular-nums mr-1"
+                                >
+                                    {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
+                                </span>
+                                <UButton
+                                    size="sm"
+                                    variant="ghost"
+                                    color="neutral"
+                                    icon="i-lucide-plus"
+                                    aria-label="Add item to group"
+                                    class="hidden sm:inline-flex"
+                                    @click="openCreateItem(group.id)"
+                                />
+                                <UDropdownMenu :items="groupMenuItems(group)">
+                                    <UButton
+                                        size="sm"
+                                        variant="ghost"
+                                        color="neutral"
+                                        icon="i-lucide-ellipsis-vertical"
+                                        aria-label="Group actions"
+                                    />
+                                </UDropdownMenu>
+                            </div>
+                        </div>
+
+                        <!-- Mobile subtotal + priority row so group title never truncates -->
+                        <div class="flex sm:hidden items-center justify-between gap-2 pl-7">
+                            <UBadge
+                                size="xs"
+                                :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
+                                variant="subtle"
+                            >
+                                {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
+                            </UBadge>
+                            <span class="text-sm font-semibold text-highlighted tabular-nums">
+                                {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
+                            </span>
                         </div>
                     </div>
                 </template>

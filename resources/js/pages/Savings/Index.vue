@@ -184,7 +184,12 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
         />
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <UCard v-for="acc in props.accounts" :key="acc.id">
+            <UCard
+                v-for="acc in props.accounts"
+                :key="acc.id"
+                class="flex flex-col h-full"
+                :ui="{ body: 'flex-1 flex flex-col' }"
+            >
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <h3 class="text-base sm:text-lg font-semibold text-highlighted truncate">{{ acc.name }}</h3>
@@ -215,16 +220,18 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                     ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
                 </p>
 
-                <div class="mt-5 pt-4 border-t border-default">
-                    <UButton
-                        size="md"
-                        variant="soft"
-                        color="primary"
-                        block
-                        icon="i-lucide-plus-minus"
-                        label="Deposit / Withdraw"
-                        @click="openAdjust(acc)"
-                    />
+                <div class="mt-auto pt-5">
+                    <div class="pt-4 border-t border-default">
+                        <UButton
+                            size="md"
+                            variant="soft"
+                            color="primary"
+                            block
+                            icon="i-lucide-plus-minus"
+                            label="Deposit / Withdraw"
+                            @click="openAdjust(acc)"
+                        />
+                    </div>
                 </div>
             </UCard>
         </div>
