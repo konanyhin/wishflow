@@ -1,0 +1,431 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::session::Session;
+use laravel::str::Uuid;
+use laravel::time::civil::Date;
+use serde_json::json;
+
+use crate::models::{
+    ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistPriority, WishlistStatus,
+};
+use crate::services::finance::{UrlMetadata, build_rate_map, convert_minor, fetch_url_metadata, record_activity};
+use crate::services::household::resolve_current_household;
+
+pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
+    let household = resolve_current_household(&session, &user).await?;
+
+    let groups = WishlistGroup::query()
+        .filter(WishlistGroup::household_id.eq(household.id))
+        .order_by(WishlistGroup::position.asc())
+        .get()
+        .await?;
+
+    let items = WishlistItem::query()
+        .filter(WishlistItem::household_id.eq(household.id))
+        .with((WishlistItem::added_by, WishlistItem::assigned_to))
+        .order_by(WishlistItem::position.asc())
+        .get()
+        .await?;
+
+    let rates = ExchangeRate::query()
+        .filter(ExchangeRate::household_id.eq(household.id))
+        .get()
+        .await?;
+
+    let savings = SavingsAccount::query()
+        .filter(SavingsAccount::household_id.eq(household.id))
+        .order_by(SavingsAccount::created_at.asc())
+        .get()
+        .await?;
+
+    let rate_map = build_rate_map(&rates);
+    let item_dtos: Vec<serde_json::Value> = items
+        .iter()
+        .map(|i| {
+            let line_minor = i.unit_price_minor.saturating_mul(i64::from(i.quantity.max(1)));
+            let total_base_minor = convert_minor(line_minor, &i.currency, &household.base_currency, &rate_map);
+            json!({
+                "id": i.id,
+                "group_id": i.group_id,
+                "name": i.name,
+                "quantity": i.quantity,
+                "unit_price_minor": i.unit_price_minor,
+                "currency": i.currency,
+                "total_base_minor": total_base_minor,
+                "url": i.url,
+                "image_url": i.image_url,
+                "status": i.status,
+                "position": i.position,
+                "notes": i.notes,
+                "purchased_at": i.purchased_at,
+                "added_by_id": i.added_by_id,
+                "added_by_name": i.added_by.name,
+                "assigned_to_id": i.assigned_to_id,
+                "assigned_to_name": i.assigned_to.as_ref().map(|u| u.name.as_str()),
+            })
+        })
+        .collect();
+
+    Ok(inertia::render(
+        "Wishlist/Index",
+        props! {
+            groups,
+            items => item_dtos,
+            rates,
+            savings,
+        },
+    ))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreGroupForm {
+    #[validate(required, max_length(100))]
+    pub name: String,
+    pub priority: WishlistPriority,
+    pub target_date: Option<Date>,
+}
+
+pub async fn store_group(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<StoreGroupForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let max_pos = WishlistGroup::query()
+        .filter(WishlistGroup::household_id.eq(household.id))
+        .max(WishlistGroup::position)
+        .await?
+        .unwrap_or(-1);
+
+    let group = create!(WishlistGroup {
+        household_id: household.id,
+        name: form.name.trim(),
+        priority: form.priority,
+        target_date: form.target_date,
+        position: max_pos + 1,
+    })
+    .await?;
+
+    record_activity(
+        household.id,
+        user.id,
+        "group.created",
+        format!("Created wishlist group \"{}\"", group.name),
+    )
+    .await;
+    inertia::flash("toast", json!({ "color": "success", "title": "Group created" }))?;
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateGroupForm {
+    #[validate(required, max_length(100))]
+    pub name: String,
+    pub priority: WishlistPriority,
+    pub target_date: Option<Date>,
+}
+
+pub async fn update_group(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+    Valid(form): Valid<UpdateGroupForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let mut group = WishlistGroup::query()
+        .filter(WishlistGroup::id.eq(id) & WishlistGroup::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    update!(group {
+        name: form.name.trim(),
+        priority: form.priority,
+        target_date: form.target_date,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Group updated" }))?;
+    Ok(Redirect::back())
+}
+
+pub async fn destroy_group(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let group = WishlistGroup::query()
+        .filter(WishlistGroup::id.eq(id) & WishlistGroup::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let name = group.name.clone();
+    group.delete().await?;
+    record_activity(household.id, user.id, "group.deleted", format!("Deleted group \"{name}\"")).await;
+    inertia::flash("toast", json!({ "color": "neutral", "title": "Group deleted" }))?;
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct StoreItemForm {
+    pub group_id: Uuid,
+    #[validate(required, max_length(255))]
+    pub name: String,
+    #[validate(min_value(1), max_value(999))]
+    pub quantity: Option<i32>,
+    #[validate(min_value(0))]
+    pub unit_price_minor: i64,
+    #[validate(required, max_length(3))]
+    pub currency: String,
+    pub url: Option<String>,
+    pub image_url: Option<String>,
+    pub assigned_to_id: Option<u64>,
+    pub notes: Option<String>,
+}
+
+pub async fn store_item(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<StoreItemForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let group = WishlistGroup::query()
+        .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let max_pos = WishlistItem::query()
+        .filter(WishlistItem::group_id.eq(group.id))
+        .max(WishlistItem::position)
+        .await?
+        .unwrap_or(-1);
+
+    let qty = form.quantity.unwrap_or(1).max(1);
+    let item = create!(WishlistItem {
+        household_id: household.id,
+        group_id: group.id,
+        added_by_id: user.id,
+        assigned_to_id: form.assigned_to_id,
+        name: form.name.trim(),
+        quantity: qty,
+        unit_price_minor: form.unit_price_minor,
+        currency: form.currency.to_uppercase(),
+        url: form.url,
+        image_url: form.image_url,
+        status: WishlistStatus::Planned,
+        position: max_pos + 1,
+        notes: form.notes,
+    })
+    .await?;
+
+    record_activity(
+        household.id,
+        user.id,
+        "item.created",
+        format!(
+            "Added {} ({:.2} {})",
+            item.name,
+            (item.unit_price_minor * i64::from(item.quantity)) as f64 / 100.0,
+            item.currency
+        ),
+    )
+    .await;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Item added" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateItemForm {
+    pub group_id: Uuid,
+    #[validate(required, max_length(255))]
+    pub name: String,
+    #[validate(min_value(1), max_value(999))]
+    pub quantity: Option<i32>,
+    #[validate(min_value(0))]
+    pub unit_price_minor: i64,
+    #[validate(required, max_length(3))]
+    pub currency: String,
+    pub url: Option<String>,
+    pub image_url: Option<String>,
+    pub assigned_to_id: Option<u64>,
+    pub notes: Option<String>,
+}
+
+pub async fn update_item(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+    Valid(form): Valid<UpdateItemForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let _group = WishlistGroup::query()
+        .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let mut item = WishlistItem::query()
+        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    update!(item {
+        group_id: form.group_id,
+        name: form.name.trim(),
+        quantity: form.quantity.unwrap_or(1).max(1),
+        unit_price_minor: form.unit_price_minor,
+        currency: form.currency.to_uppercase(),
+        url: form.url,
+        image_url: form.image_url,
+        assigned_to_id: form.assigned_to_id,
+        notes: form.notes,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Item updated" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TogglePurchasedForm {
+    pub savings_account_id: Option<Uuid>,
+}
+
+pub async fn toggle_purchased(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+    Valid(form): Valid<TogglePurchasedForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let mut item = WishlistItem::query()
+        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    if item.status == WishlistStatus::Purchased {
+        update!(item {
+            status: WishlistStatus::Planned,
+            purchased_at: None::<laravel::time::Timestamp>,
+        })
+        .await?;
+        record_activity(
+            household.id,
+            user.id,
+            "item.unpurchased",
+            format!("Moved \"{}\" back to planned", item.name),
+        )
+        .await;
+    } else {
+        update!(item {
+            status: WishlistStatus::Purchased,
+            purchased_at: Some(laravel::now()),
+        })
+        .await?;
+
+        if let Some(account_id) = form.savings_account_id
+            && let Some(mut acc) = SavingsAccount::query()
+                .filter(SavingsAccount::id.eq(account_id) & SavingsAccount::household_id.eq(household.id))
+                .first()
+                .await?
+        {
+            let rates = ExchangeRate::query()
+                .filter(ExchangeRate::household_id.eq(household.id))
+                .get()
+                .await?;
+            let rate_map = build_rate_map(&rates);
+            let total_item_minor = item.unit_price_minor.saturating_mul(i64::from(item.quantity.max(1)));
+            let deduct = convert_minor(total_item_minor, &item.currency, &acc.currency, &rate_map);
+            let new_bal = (acc.balance_minor - deduct).max(0);
+            update!(acc { balance_minor: new_bal }).await?;
+        }
+
+        record_activity(household.id, user.id, "item.purchased", format!("Purchased \"{}\"", item.name)).await;
+    }
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Status updated" }))?;
+    Ok(Redirect::back())
+}
+
+pub async fn destroy_item(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let item = WishlistItem::query()
+        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let name = item.name.clone();
+    item.delete().await?;
+    record_activity(household.id, user.id, "item.deleted", format!("Removed \"{name}\"")).await;
+    inertia::flash("toast", json!({ "color": "neutral", "title": "Item removed" }))?;
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ReorderItemForm {
+    pub direction: String,
+}
+
+pub async fn reorder_item(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+    Valid(form): Valid<ReorderItemForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let item = WishlistItem::query()
+        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let mut siblings = WishlistItem::query()
+        .filter(WishlistItem::group_id.eq(item.group_id) & WishlistItem::status.eq(WishlistStatus::Planned))
+        .order_by(WishlistItem::position.asc())
+        .get()
+        .await?;
+
+    if let Some(idx) = siblings.iter().position(|s| s.id == item.id) {
+        let swap_idx = match form.direction.as_str() {
+            "up" if idx > 0 => Some(idx - 1),
+            "down" if idx + 1 < siblings.len() => Some(idx + 1),
+            _ => None,
+        };
+        if let Some(target) = swap_idx {
+            siblings.swap(idx, target);
+            for (pos, s) in siblings.iter_mut().enumerate() {
+                let p = pos as i32;
+                if s.position != p {
+                    update!(*s { position: p }).await?;
+                }
+            }
+        }
+    }
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FetchUrlMetaForm {
+    #[validate(required)]
+    pub url: String,
+}
+
+pub async fn fetch_url_meta(Valid(form): Valid<FetchUrlMetaForm>) -> Json<UrlMetadata> {
+    Json(fetch_url_metadata(&form.url).await)
+}

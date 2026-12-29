@@ -1,0 +1,282 @@
+use std::str::FromStr;
+
+use laravel::auth::{Authenticated, TwoFactor};
+use laravel::hash::Password;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::numeric::Decimal;
+use laravel::prelude::*;
+use laravel::session::Session;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde_json::json;
+
+use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, User};
+use crate::services::finance::{record_activity, refresh_household_rates};
+use crate::services::household::{
+    SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
+};
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    two_factor: TwoFactor<User>,
+    session: Session,
+) -> laravel::Result<Page> {
+    let household = resolve_current_household(&session, &user).await?;
+
+    let rates = ExchangeRate::query()
+        .filter(ExchangeRate::household_id.eq(household.id))
+        .order_by(ExchangeRate::base_currency.asc())
+        .get()
+        .await?;
+
+    let is_owner = user.can(HouseholdPolicy::manage, &household).await?;
+
+    let pending_2fa = match two_factor.pending()? {
+        Some(setup) => Some(json!({
+            "qrCode": setup.qr_code_svg()?,
+            "key": setup.secret(),
+        })),
+        None => None,
+    };
+
+    let recovery_codes = user.two_factor.as_ref().map(|c| c.recovery_codes());
+
+    Ok(inertia::render(
+        "Settings/Index",
+        props! {
+            rates,
+            isOwner => is_owner,
+            pendingTwoFactor => pending_2fa,
+            recoveryCodes => recovery_codes,
+        },
+    ))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateHouseholdForm {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[validate(required, max_length(3))]
+    pub base_currency: String,
+    #[validate(required, max_length(3))]
+    pub display_currency: String,
+    #[validate(required, max_length(3))]
+    pub secondary_currency: String,
+}
+
+pub async fn update_household(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<UpdateHouseholdForm>,
+) -> laravel::Result<Redirect> {
+    let mut household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    update!(household {
+        name: form.name.trim(),
+        base_currency: form.base_currency.to_uppercase(),
+        display_currency: form.display_currency.to_uppercase(),
+        secondary_currency: form.secondary_currency.to_uppercase(),
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Household updated" }))?;
+    Ok(Redirect::back())
+}
+
+pub async fn regenerate_invite(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+) -> laravel::Result<Redirect> {
+    let mut household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    update!(household {
+        invite_code: generate_invite_code(),
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Invite link regenerated" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct CreateHouseholdForm {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[validate(required, max_length(3))]
+    pub base_currency: String,
+}
+
+pub async fn create_household(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<CreateHouseholdForm>,
+) -> laravel::Result<Redirect> {
+    let household = create_household_with_defaults(&user, form.name.trim(), &form.base_currency).await?;
+    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
+    inertia::flash("toast", json!({ "color": "success", "title": "Household created" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SwitchHouseholdForm {
+    pub household_id: Uuid,
+}
+
+pub async fn switch_household(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<SwitchHouseholdForm>,
+) -> laravel::Result<Redirect> {
+    let household = Household::find_or_fail(form.household_id).await?;
+    user.authorize(HouseholdPolicy::view, &household).await?;
+
+    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": format!("Switched to {}", household.name) }),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn remove_member(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(member_user_id): Params<u64>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    if member_user_id == user.id {
+        inertia::flash("toast", json!({ "color": "error", "title": "You cannot remove yourself" }))?;
+        return Ok(Redirect::back());
+    }
+
+    if let Some(membership) = HouseholdMember::query()
+        .filter(HouseholdMember::household_id.eq(household.id) & HouseholdMember::user_id.eq(member_user_id))
+        .first()
+        .await?
+    {
+        membership.delete().await?;
+        record_activity(household.id, user.id, "member.removed", "Removed a household member").await;
+        inertia::flash("toast", json!({ "color": "neutral", "title": "Member removed" }))?;
+    }
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpsertRateForm {
+    #[validate(required, max_length(3))]
+    pub base_currency: String,
+    #[validate(required, max_length(3))]
+    pub quote_currency: String,
+    #[validate(required)]
+    pub rate: String,
+    pub is_manual: Option<bool>,
+}
+
+pub async fn upsert_rate(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<UpsertRateForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let Ok(parsed_rate) = Decimal::from_str(form.rate.trim()) else {
+        invalid!(rate => "Enter a valid positive number");
+    };
+
+    if parsed_rate <= Decimal::from(0) {
+        invalid!(rate => "Rate must be greater than zero");
+    }
+
+    let base = form.base_currency.to_uppercase();
+    let quote = form.quote_currency.to_uppercase();
+    let is_manual = form.is_manual.unwrap_or(true);
+
+    if let Some(mut existing) = ExchangeRate::query()
+        .filter(
+            ExchangeRate::household_id.eq(household.id)
+                & ExchangeRate::base_currency.eq(&base)
+                & ExchangeRate::quote_currency.eq(&quote),
+        )
+        .first()
+        .await?
+    {
+        update!(existing {
+            rate: parsed_rate,
+            is_manual,
+            fetched_at: laravel::now(),
+        })
+        .await?;
+    } else {
+        create!(ExchangeRate {
+            household_id: household.id,
+            base_currency: base,
+            quote_currency: quote,
+            rate: parsed_rate,
+            is_manual,
+            fetched_at: laravel::now(),
+        })
+        .await?;
+    }
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Exchange rate saved" }))?;
+    Ok(Redirect::back())
+}
+
+pub async fn refresh_rates(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let count = refresh_household_rates(household.id).await?;
+
+    let msg = if count > 0 {
+        format!("Updated {count} exchange rates from NBP")
+    } else {
+        "No automatic rates updated (offline or all rates pinned manually)".to_string()
+    };
+
+    inertia::flash("toast", json!({ "color": "success", "title": msg }))?;
+    Ok(Redirect::back())
+}
+
+pub async fn enable_two_factor(two_factor: TwoFactor<User>) -> laravel::Result<Redirect> {
+    two_factor.enable().await?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ConfirmTwoFactorForm {
+    #[validate(required)]
+    pub code: Password,
+}
+
+pub async fn confirm_two_factor(
+    two_factor: TwoFactor<User>,
+    Valid(form): Valid<ConfirmTwoFactorForm>,
+) -> laravel::Result<Redirect> {
+    two_factor.confirm(&form.code).await?;
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": "Two-factor authentication enabled" }),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn disable_two_factor(two_factor: TwoFactor<User>) -> laravel::Result<Redirect> {
+    two_factor.disable().await?;
+    inertia::flash(
+        "toast",
+        json!({ "color": "neutral", "title": "Two-factor authentication disabled" }),
+    )?;
+    Ok(Redirect::back())
+}

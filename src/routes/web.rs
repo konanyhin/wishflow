@@ -1,0 +1,65 @@
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::prelude::*;
+
+use crate::http::handlers::{auth, cashflow, dashboard, savings, settings, wishlist};
+
+pub fn routes(route: &mut Router) {
+    // Guest-only auth routes
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", auth::show_login);
+        route.post("/login", auth::login);
+        route.get("/register", auth::show_register);
+        route.post("/register", auth::register);
+        route.get("/two-factor-challenge", auth::show_two_factor_challenge);
+        route.post("/two-factor-challenge", auth::two_factor_challenge);
+    });
+
+    // Authenticated household routes
+    route.middleware(Authenticate).group(|route| {
+        route.post("/logout", auth::logout);
+
+        // Dashboard (automated Лист 1)
+        route.get("/", dashboard::index);
+        route.patch("/household/debt", dashboard::update_debt);
+
+        // Wishlist groups & items
+        route.get("/wishlist", wishlist::index);
+        route.post("/wishlist/groups", wishlist::store_group);
+        route.put("/wishlist/groups/{id}", wishlist::update_group);
+        route.delete("/wishlist/groups/{id}", wishlist::destroy_group);
+        route.post("/wishlist/items", wishlist::store_item);
+        route.put("/wishlist/items/{id}", wishlist::update_item);
+        route.post("/wishlist/items/{id}/toggle", wishlist::toggle_purchased);
+        route.post("/wishlist/items/{id}/reorder", wishlist::reorder_item);
+        route.delete("/wishlist/items/{id}", wishlist::destroy_item);
+        route.post("/wishlist/fetch-meta", wishlist::fetch_url_meta);
+
+        // Cash flow (recurring incomes & expenses)
+        route.get("/cashflow", cashflow::index);
+        route.post("/cashflow", cashflow::store);
+        route.put("/cashflow/{id}", cashflow::update_item);
+        route.delete("/cashflow/{id}", cashflow::destroy);
+
+        // Savings accounts
+        route.get("/savings", savings::index);
+        route.post("/savings", savings::store);
+        route.put("/savings/{id}", savings::update_account);
+        route.post("/savings/{id}/adjust", savings::adjust_balance);
+        route.delete("/savings/{id}", savings::destroy);
+
+        // Settings, household management, FX rates & 2FA
+        route.get("/settings", settings::index);
+        route.put("/settings/household", settings::update_household);
+        route.post("/settings/household/invite/regenerate", settings::regenerate_invite);
+        route.post("/settings/households", settings::create_household);
+        route.post("/settings/households/switch", settings::switch_household);
+        route.delete("/settings/members/{id}", settings::remove_member);
+        route.post("/settings/rates", settings::upsert_rate);
+        route.post("/settings/rates/refresh", settings::refresh_rates);
+        route.post("/settings/two-factor", settings::enable_two_factor);
+        route.post("/settings/two-factor/confirm", settings::confirm_two_factor);
+        route.delete("/settings/two-factor", settings::disable_two_factor);
+    });
+
+    route.fallback(async || laravel::abort(404));
+}
