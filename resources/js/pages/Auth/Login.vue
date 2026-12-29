@@ -33,7 +33,14 @@ function submit() {
 
         <form class="space-y-4" @submit.prevent="submit">
             <UFormField label="Email" name="email" :error="form.errors.email">
-                <UInput v-model="form.email" type="email" placeholder="you@example.com" class="w-full" required autofocus />
+                <UInput
+                    v-model="form.email"
+                    type="email"
+                    placeholder="you@example.com"
+                    class="w-full"
+                    required
+                    autofocus
+                />
             </UFormField>
 
             <UFormField label="Password" name="password" :error="form.errors.password">
@@ -42,9 +49,7 @@ function submit() {
 
             <UCheckbox v-model="form.remember" label="Keep me signed in" />
 
-            <UButton type="submit" color="primary" block :loading="form.processing">
-                Sign in
-            </UButton>
+            <UButton type="submit" color="primary" block :loading="form.processing"> Sign in </UButton>
         </form>
 
         <div v-if="props.isFirstRun" class="mt-4 pt-4 border-t border-default text-center">

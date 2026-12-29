@@ -119,7 +119,11 @@ pub async fn store(
         "cashflow.created",
         format!(
             "Added {} \"{}\" ({:.2} {})",
-            if item.kind == CashflowKind::Income { "income" } else { "expense" },
+            if item.kind == CashflowKind::Income {
+                "income"
+            } else {
+                "expense"
+            },
             item.name,
             item.amount_minor as f64 / 100.0,
             item.currency
@@ -155,7 +159,10 @@ pub async fn update_item(
     })
     .await?;
 
-    inertia::flash("toast", json!({ "color": "success", "title": "Cash flow entry updated" }))?;
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": "Cash flow entry updated" }),
+    )?;
     Ok(Redirect::back())
 }
 

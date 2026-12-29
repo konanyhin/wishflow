@@ -12,15 +12,27 @@ const page = usePage();
 const toast = useToast();
 const colorMode = useColorMode();
 
-const auth = computed(() => (page.props.auth as SharedAuth | undefined) ?? {
-    user: null,
-    currentHousehold: null,
-    households: [],
-    members: [],
-});
+const auth = computed(
+    () =>
+        (page.props.auth as SharedAuth | undefined) ?? {
+            user: null,
+            currentHousehold: null,
+            households: [],
+            members: [],
+        },
+);
 
 watch(
-    () => (page.props as Record<string, unknown>).flash as { toast?: { title: string; description?: string; color?: 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral' } } | undefined,
+    () =>
+        (page.props as Record<string, unknown>).flash as
+            | {
+                  toast?: {
+                      title: string;
+                      description?: string;
+                      color?: 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral';
+                  };
+              }
+            | undefined,
     (flash) => {
         if (flash?.toast?.title) {
             toast.add({
@@ -36,7 +48,12 @@ watch(
 const navItems = computed(() => [
     { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/', active: page.url === '/' },
     { label: 'Wishlist', icon: 'i-lucide-sparkles', to: '/wishlist', active: page.url.startsWith('/wishlist') },
-    { label: 'Cash Flow', icon: 'i-lucide-arrow-left-right', to: '/cashflow', active: page.url.startsWith('/cashflow') },
+    {
+        label: 'Cash Flow',
+        icon: 'i-lucide-arrow-left-right',
+        to: '/cashflow',
+        active: page.url.startsWith('/cashflow'),
+    },
     { label: 'Savings', icon: 'i-lucide-piggy-bank', to: '/savings', active: page.url.startsWith('/savings') },
     { label: 'Settings', icon: 'i-lucide-settings', to: '/settings', active: page.url.startsWith('/settings') },
 ]);
@@ -68,7 +85,9 @@ function logout() {
             <UDashboardSidebar collapsible resizable class="bg-elevated/40">
                 <template #header="{ collapsed }">
                     <div class="flex items-center gap-2.5 px-1 w-full">
-                        <div class="size-8 rounded-lg bg-primary flex items-center justify-center text-white font-bold shrink-0">
+                        <div
+                            class="size-8 rounded-lg bg-primary flex items-center justify-center text-white font-bold shrink-0"
+                        >
                             W
                         </div>
                         <div v-if="!collapsed" class="min-w-0 flex-1">

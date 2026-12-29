@@ -13,7 +13,7 @@ async fn guests_are_redirected_to_login(app: Application) {
 async fn first_run_registration_and_invite_only_protection(app: Application) {
     // 1. First user registers openly and gets a default household
     app.post("/register")
-        .json(&json!({
+        .json(json!({
             "name": "Arsenii",
             "email": "arsenii@example.com",
             "password": "super-secret-password",
@@ -29,7 +29,7 @@ async fn first_run_registration_and_invite_only_protection(app: Application) {
 
     // 2. Second user without invite code is rejected
     app.post("/register")
-        .json(&json!({
+        .json(json!({
             "name": "Intruder",
             "email": "intruder@example.com",
             "password": "super-secret-password"
@@ -39,7 +39,7 @@ async fn first_run_registration_and_invite_only_protection(app: Application) {
 
     // 3. Second user WITH valid invite code joins the same household
     app.post("/register")
-        .json(&json!({
+        .json(json!({
             "name": "Partner",
             "email": "partner@example.com",
             "password": "super-secret-password",
@@ -55,7 +55,7 @@ async fn first_run_registration_and_invite_only_protection(app: Application) {
 async fn authenticated_household_pages_and_crud_work(app: Application) {
     // Register first user
     app.post("/register")
-        .json(&json!({
+        .json(json!({
             "name": "Tester",
             "email": "tester@example.com",
             "password": "super-secret-password",
@@ -79,7 +79,7 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
     // Add recurring income & expense
     app.post("/cashflow")
         .acting_as(&user)
-        .json(&json!({
+        .json(json!({
             "kind": "income",
             "name": "Salary",
             "amount_minor": 644000,
@@ -92,7 +92,7 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
 
     app.post("/cashflow")
         .acting_as(&user)
-        .json(&json!({
+        .json(json!({
             "kind": "expense",
             "name": "Rent",
             "amount_minor": 265000,
@@ -107,7 +107,7 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
     let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
     app.post("/wishlist/items")
         .acting_as(&user)
-        .json(&json!({
+        .json(json!({
             "group_id": group.id,
             "name": "Shure MV7+",
             "quantity": 1,

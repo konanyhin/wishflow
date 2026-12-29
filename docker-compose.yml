@@ -1,38 +1,38 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: wishflow
-      POSTGRES_USER: wishflow
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
-    volumes:
-      - wishflow_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wishflow -d wishflow"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+    postgres:
+        image: postgres:16-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: wishflow
+            POSTGRES_USER: wishflow
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+        volumes:
+            - wishflow_pgdata:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U wishflow -d wishflow']
+            interval: 5s
+            timeout: 5s
+            retries: 10
 
-  app:
-    build: .
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    ports:
-      - "${APP_PORT:-8000}:8000"
-    environment:
-      APP_NAME: Wishflow
-      APP_ENV: production
-      APP_DEBUG: "false"
-      APP_URL: ${APP_URL:-http://localhost:8000}
-      APP_KEY: ${APP_KEY:?Set APP_KEY in .env (generate with `openssl rand -base64 32`)}
-      DB_CONNECTION: postgres
-      DATABASE_URL: postgres://wishflow:${POSTGRES_PASSWORD:-changeme}@postgres:5432/wishflow
-    volumes:
-      - wishflow_storage:/app/storage
+    app:
+        build: .
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+        ports:
+            - '${APP_PORT:-8000}:8000'
+        environment:
+            APP_NAME: Wishflow
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            APP_KEY: ${APP_KEY:?Set APP_KEY in .env (generate with `openssl rand -base64 32`)}
+            DB_CONNECTION: postgres
+            DATABASE_URL: postgres://wishflow:${POSTGRES_PASSWORD:-changeme}@postgres:5432/wishflow
+        volumes:
+            - wishflow_storage:/app/storage
 
 volumes:
-  wishflow_pgdata:
-  wishflow_storage:
+    wishflow_pgdata:
+    wishflow_storage:

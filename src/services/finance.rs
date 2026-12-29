@@ -406,7 +406,9 @@ pub async fn fetch_url_metadata(url: &str) -> UrlMetadata {
 fn extract_meta(html: &str, property: &str) -> Option<String> {
     let lower = html.to_lowercase();
     let needle = format!("property=\"{property}\"");
-    let pos = lower.find(&needle).or_else(|| lower.find(&format!("name=\"{property}\"")))?;
+    let pos = lower
+        .find(&needle)
+        .or_else(|| lower.find(&format!("name=\"{property}\"")))?;
     let window_start = pos.saturating_sub(200);
     let window_end = (pos + 400).min(html.len());
     let snippet = &html[window_start..window_end];

@@ -47,8 +47,12 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         })
         .collect();
 
-    let total_display_minor =
-        convert_minor(total_base_minor, &household.base_currency, &household.display_currency, &rate_map);
+    let total_display_minor = convert_minor(
+        total_base_minor,
+        &household.base_currency,
+        &household.display_currency,
+        &rate_map,
+    );
 
     Ok(inertia::render(
         "Savings/Index",
@@ -201,7 +205,13 @@ pub async fn destroy(
 
     let name = acc.name.clone();
     acc.delete().await?;
-    record_activity(household.id, user.id, "savings.deleted", format!("Deleted account \"{name}\"")).await;
+    record_activity(
+        household.id,
+        user.id,
+        "savings.deleted",
+        format!("Deleted account \"{name}\""),
+    )
+    .await;
     inertia::flash("toast", json!({ "color": "neutral", "title": "Account deleted" }))?;
 
     Ok(Redirect::back())

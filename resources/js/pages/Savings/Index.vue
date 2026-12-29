@@ -116,9 +116,7 @@ const typeOptions = [
         <Head title="Savings" />
 
         <template #actions>
-            <UButton size="sm" color="primary" icon="i-lucide-plus" @click="openCreate">
-                Add Account
-            </UButton>
+            <UButton size="sm" color="primary" icon="i-lucide-plus" @click="openCreate"> Add Account </UButton>
         </template>
 
         <UCard>
@@ -151,7 +149,13 @@ const typeOptions = [
                         </div>
                     </div>
                     <div class="flex items-center gap-1">
-                        <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-pencil" @click="openEdit(acc)" />
+                        <UButton
+                            size="xs"
+                            variant="ghost"
+                            color="neutral"
+                            icon="i-lucide-pencil"
+                            @click="openEdit(acc)"
+                        />
                         <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="remove(acc)" />
                     </div>
                 </div>
@@ -159,12 +163,22 @@ const typeOptions = [
                 <p class="mt-4 text-2xl font-semibold tabular-nums">
                     {{ formatMinor(acc.balance_minor, acc.currency) }}
                 </p>
-                <p v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined" class="text-xs text-muted mt-0.5">
+                <p
+                    v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined"
+                    class="text-xs text-muted mt-0.5"
+                >
                     ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
                 </p>
 
                 <div class="mt-4 pt-3 border-t border-default">
-                    <UButton size="xs" variant="soft" color="primary" block icon="i-lucide-plus-minus" @click="openAdjust(acc)">
+                    <UButton
+                        size="xs"
+                        variant="soft"
+                        color="primary"
+                        block
+                        icon="i-lucide-plus-minus"
+                        @click="openAdjust(acc)"
+                    >
                         Deposit / Withdraw
                     </UButton>
                 </div>
@@ -176,7 +190,12 @@ const typeOptions = [
             <template #body>
                 <form class="space-y-4" @submit.prevent="save">
                     <UFormField label="Account Name" name="name" :error="form.errors.name">
-                        <UInput v-model="form.name" placeholder="e.g. PLN Savings, USD Cash, UAH Card" class="w-full" required />
+                        <UInput
+                            v-model="form.name"
+                            placeholder="e.g. PLN Savings, USD Cash, UAH Card"
+                            class="w-full"
+                            required
+                        />
                     </UFormField>
                     <div class="grid grid-cols-2 gap-3">
                         <UFormField label="Balance" name="balance_minor">
@@ -203,15 +222,21 @@ const typeOptions = [
             <template #body>
                 <div class="space-y-4">
                     <UFormField :label="`Amount (${adjustTarget?.currency ?? ''})`">
-                        <UInput v-model="deltaInput" type="number" step="0.01" min="0" placeholder="100.00" class="w-full" autofocus />
+                        <UInput
+                            v-model="deltaInput"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="100.00"
+                            class="w-full"
+                            autofocus
+                        />
                     </UFormField>
                     <div class="flex justify-end gap-2">
                         <UButton color="error" variant="soft" icon="i-lucide-minus" @click="submitAdjust(-1)">
                             Withdraw
                         </UButton>
-                        <UButton color="success" icon="i-lucide-plus" @click="submitAdjust(1)">
-                            Deposit
-                        </UButton>
+                        <UButton color="success" icon="i-lucide-plus" @click="submitAdjust(1)"> Deposit </UButton>
                     </div>
                 </div>
             </template>

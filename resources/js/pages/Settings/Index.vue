@@ -126,13 +126,28 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                     </UFormField>
                     <div class="grid grid-cols-3 gap-3">
                         <UFormField label="Base">
-                            <USelect v-model="householdForm.base_currency" :items="currencyOptions" :disabled="!props.isOwner" class="w-full" />
+                            <USelect
+                                v-model="householdForm.base_currency"
+                                :items="currencyOptions"
+                                :disabled="!props.isOwner"
+                                class="w-full"
+                            />
                         </UFormField>
                         <UFormField label="Display">
-                            <USelect v-model="householdForm.display_currency" :items="currencyOptions" :disabled="!props.isOwner" class="w-full" />
+                            <USelect
+                                v-model="householdForm.display_currency"
+                                :items="currencyOptions"
+                                :disabled="!props.isOwner"
+                                class="w-full"
+                            />
                         </UFormField>
                         <UFormField label="Secondary">
-                            <USelect v-model="householdForm.secondary_currency" :items="currencyOptions" :disabled="!props.isOwner" class="w-full" />
+                            <USelect
+                                v-model="householdForm.secondary_currency"
+                                :items="currencyOptions"
+                                :disabled="!props.isOwner"
+                                class="w-full"
+                            />
                         </UFormField>
                     </div>
                     <UButton v-if="props.isOwner" type="submit" color="primary" :loading="householdForm.processing">
@@ -205,7 +220,13 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                             <h2 class="font-semibold">Exchange Rates</h2>
                             <p class="text-xs text-muted">Auto-synced daily from NBP (with offline fallback)</p>
                         </div>
-                        <UButton size="xs" variant="soft" color="primary" icon="i-lucide-refresh-cw" @click="refreshLiveRates">
+                        <UButton
+                            size="xs"
+                            variant="soft"
+                            color="primary"
+                            icon="i-lucide-refresh-cw"
+                            @click="refreshLiveRates"
+                        >
                             Refresh Live
                         </UButton>
                     </div>
@@ -213,7 +234,11 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
 
                 <div class="space-y-4">
                     <div class="divide-y divide-default">
-                        <div v-for="r in props.rates" :key="r.id" class="py-2 flex items-center justify-between text-sm">
+                        <div
+                            v-for="r in props.rates"
+                            :key="r.id"
+                            class="py-2 flex items-center justify-between text-sm"
+                        >
                             <span class="font-medium">{{ r.base_currency }} → {{ r.quote_currency }}</span>
                             <div class="flex items-center gap-2">
                                 <span class="font-mono tabular-nums">{{ r.rate }}</span>
@@ -254,14 +279,19 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         icon="i-lucide-shield-check"
                         title="2FA is enabled on your account"
                     />
-                    <div v-if="props.recoveryCodes?.length" class="p-3 rounded-lg bg-muted/40 font-mono text-xs grid grid-cols-2 gap-1.5">
+                    <div
+                        v-if="props.recoveryCodes?.length"
+                        class="p-3 rounded-lg bg-muted/40 font-mono text-xs grid grid-cols-2 gap-1.5"
+                    >
                         <span v-for="code in props.recoveryCodes" :key="code">{{ code }}</span>
                     </div>
                     <UButton color="error" variant="soft" @click="disable2fa">Disable 2FA</UButton>
                 </div>
 
                 <div v-else-if="props.pendingTwoFactor" class="space-y-4">
-                    <p class="text-sm text-muted">Scan this QR code with your authenticator app, then enter the 6-digit code:</p>
+                    <p class="text-sm text-muted">
+                        Scan this QR code with your authenticator app, then enter the 6-digit code:
+                    </p>
                     <div class="bg-white p-3 rounded-lg inline-block" v-html="props.pendingTwoFactor.qrCode" />
                     <p class="text-xs font-mono text-muted">Setup key: {{ props.pendingTwoFactor.key }}</p>
                     <form class="flex gap-2" @submit.prevent="confirm2fa">
@@ -272,7 +302,8 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
 
                 <div v-else class="space-y-3">
                     <p class="text-sm text-muted">
-                        Protect your household finances with an authenticator app (Google Authenticator, 1Password, Authy).
+                        Protect your household finances with an authenticator app (Google Authenticator, 1Password,
+                        Authy).
                     </p>
                     <UButton color="primary" variant="soft" icon="i-lucide-shield" @click="enable2fa">
                         Enable Two-Factor Auth
@@ -286,7 +317,12 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
             <template #body>
                 <form class="space-y-4" @submit.prevent="createHousehold">
                     <UFormField label="Household Name" name="name">
-                        <UInput v-model="newHouseholdForm.name" placeholder="e.g. Personal, Vacation Fund" class="w-full" required />
+                        <UInput
+                            v-model="newHouseholdForm.name"
+                            placeholder="e.g. Personal, Vacation Fund"
+                            class="w-full"
+                            required
+                        />
                     </UFormField>
                     <UFormField label="Base Currency" name="base_currency">
                         <USelect v-model="newHouseholdForm.base_currency" :items="currencyOptions" class="w-full" />

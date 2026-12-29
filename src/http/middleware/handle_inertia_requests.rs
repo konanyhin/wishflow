@@ -13,7 +13,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         let (current_household, households, members) = if let Some(ref u) = user {
             let session = request.session()?;
-            let current = resolve_current_household(&session, u).await?;
+            let current = resolve_current_household(session, u).await?;
             let all = user_households(u).await?;
             let member_rows = HouseholdMember::query()
                 .filter(HouseholdMember::household_id.eq(current.id))
