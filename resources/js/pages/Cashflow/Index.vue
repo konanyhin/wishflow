@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
+import CashflowItemRow from '@/components/CashflowItemRow.vue';
+import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { CashflowItem, SharedAuth } from '@/types';
@@ -104,6 +107,13 @@ const frequencyOptions = [
     { label: 'Weekly', value: 'weekly' },
     { label: 'Yearly', value: 'yearly' },
 ];
+
+const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
+    [
+        { label: 'Add Income', icon: 'i-lucide-trending-up', onSelect: () => openCreate('income') },
+        { label: 'Add Expense', icon: 'i-lucide-receipt', onSelect: () => openCreate('expense') },
+    ],
+]);
 </script>
 
 <template>
@@ -111,61 +121,71 @@ const frequencyOptions = [
         <Head title="Cash Flow" />
 
         <template #actions>
-            <UButton
-                size="sm"
-                variant="outline"
-                color="neutral"
-                icon="i-lucide-plus"
-                label="Add Income"
-                @click="openCreate('income')"
-            />
-            <UButton
-                size="sm"
-                variant="soft"
-                color="neutral"
-                icon="i-lucide-plus"
-                label="Add Expense"
-                @click="openCreate('expense')"
-            />
+            <div class="hidden sm:flex items-center gap-2">
+                <UButton
+                    size="md"
+                    variant="outline"
+                    color="neutral"
+                    icon="i-lucide-plus"
+                    label="Add Income"
+                    @click="openCreate('income')"
+                />
+                <UButton
+                    size="md"
+                    color="primary"
+                    icon="i-lucide-plus"
+                    label="Add Expense"
+                    @click="openCreate('expense')"
+                />
+            </div>
+            <div class="sm:hidden">
+                <UDropdownMenu :items="mobileAddMenuItems">
+                    <UButton size="md" color="primary" icon="i-lucide-plus" label="Add" />
+                </UDropdownMenu>
+            </div>
         </template>
 
         <!-- Summary Strip -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <UCard>
-                <p class="text-sm text-muted">Monthly Income</p>
-                <p class="mt-2 text-2xl font-semibold tracking-tight text-success tabular-nums">
-                    {{ formatMinor(props.totalIncomeMinor, baseCurrency) }}
-                </p>
-            </UCard>
-            <UCard>
-                <p class="text-sm text-muted">Monthly Expenses</p>
-                <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted tabular-nums">
-                    {{ formatMinor(props.totalExpenseMinor, baseCurrency) }}
-                </p>
-            </UCard>
-            <UCard>
-                <p class="text-sm text-muted">Monthly Surplus</p>
-                <p
-                    class="mt-2 text-2xl font-semibold tracking-tight tabular-nums"
-                    :class="props.monthlySurplusMinor < 0 ? 'text-error' : 'text-primary'"
-                >
-                    {{ formatMinor(props.monthlySurplusMinor, baseCurrency) }}
-                </p>
-            </UCard>
+            <StatCard
+                label="Monthly Income"
+                :value="formatMinor(props.totalIncomeMinor, baseCurrency)"
+                :subtitle="`${incomes.length} active source${incomes.length === 1 ? '' : 's'}`"
+                icon="i-lucide-trending-up"
+                tone="success"
+                value-class="text-success"
+            />
+            <StatCard
+                label="Monthly Expenses"
+                :value="formatMinor(props.totalExpenseMinor, baseCurrency)"
+                :subtitle="`${expenses.length} recurring bill${expenses.length === 1 ? '' : 's'}`"
+                icon="i-lucide-receipt"
+                tone="neutral"
+            />
+            <StatCard
+                label="Monthly Surplus"
+                :value="formatMinor(props.monthlySurplusMinor, baseCurrency)"
+                subtitle="Available for savings & goals"
+                icon="i-lucide-wallet"
+                :tone="props.monthlySurplusMinor < 0 ? 'error' : 'primary'"
+                :value-class="props.monthlySurplusMinor < 0 ? 'text-error' : 'text-primary'"
+            />
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <!-- Incomes -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between gap-3 min-h-11">
+                    <div class="flex items-center justify-between gap-3">
                         <div>
-                            <h2 class="text-base font-semibold text-highlighted leading-snug">Recurring Income</h2>
-                            <p class="text-xs text-muted mt-0.5">Regular household earnings normalized per month</p>
+                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
+                                Recurring Income
+                            </h2>
+                            <p class="text-sm text-muted mt-0.5">Regular household earnings normalized per month</p>
                         </div>
                         <UButton
                             size="sm"
-                            variant="ghost"
+                            variant="soft"
                             color="neutral"
                             icon="i-lucide-plus"
                             aria-label="Add income"
@@ -190,58 +210,30 @@ const frequencyOptions = [
                 />
 
                 <div v-else class="divide-y divide-default">
-                    <div
+                    <CashflowItemRow
                         v-for="item in incomes"
                         :key="item.id"
-                        class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
-                    >
-                        <div class="min-w-0">
-                            <p
-                                class="font-medium text-sm truncate"
-                                :class="!item.is_active ? 'line-through text-muted' : 'text-highlighted'"
-                            >
-                                {{ item.name }}
-                            </p>
-                            <p class="text-xs text-muted mt-0.5">
-                                {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }}
-                            </p>
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                            <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
-                                {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
-                            </span>
-                            <UButton
-                                size="xs"
-                                variant="ghost"
-                                color="neutral"
-                                icon="i-lucide-pencil"
-                                aria-label="Edit income"
-                                @click="openEdit(item)"
-                            />
-                            <UButton
-                                size="xs"
-                                variant="ghost"
-                                color="error"
-                                icon="i-lucide-trash-2"
-                                aria-label="Delete income"
-                                @click="remove(item)"
-                            />
-                        </div>
-                    </div>
+                        :item="item"
+                        :base-currency="baseCurrency"
+                        @edit="openEdit"
+                        @delete="remove"
+                    />
                 </div>
             </UCard>
 
             <!-- Expenses -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between gap-3 min-h-11">
+                    <div class="flex items-center justify-between gap-3">
                         <div>
-                            <h2 class="text-base font-semibold text-highlighted leading-snug">Recurring Expenses</h2>
-                            <p class="text-xs text-muted mt-0.5">Fixed monthly bills and share of household income</p>
+                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
+                                Recurring Expenses
+                            </h2>
+                            <p class="text-sm text-muted mt-0.5">Fixed monthly bills and share of household income</p>
                         </div>
                         <UButton
                             size="sm"
-                            variant="ghost"
+                            variant="soft"
                             color="neutral"
                             icon="i-lucide-plus"
                             aria-label="Add expense"
@@ -266,89 +258,74 @@ const frequencyOptions = [
                 />
 
                 <div v-else class="divide-y divide-default">
-                    <div v-for="item in expenses" :key="item.id" class="py-3.5 first:pt-0 last:pb-0 space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-2">
-                                    <p
-                                        class="font-medium text-sm truncate"
-                                        :class="!item.is_active ? 'line-through text-muted' : 'text-highlighted'"
-                                    >
-                                        {{ item.name }}
-                                    </p>
-                                    <UBadge v-if="item.category" size="xs" color="neutral" variant="soft">
-                                        {{ item.category }}
-                                    </UBadge>
-                                </div>
-                                <p class="text-xs text-muted mt-0.5">
-                                    {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }} ·
-                                    {{ item.pct_of_income }}% of income
-                                </p>
-                            </div>
-                            <div class="flex items-center gap-1 shrink-0">
-                                <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
-                                    {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
-                                </span>
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-pencil"
-                                    aria-label="Edit expense"
-                                    @click="openEdit(item)"
-                                />
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="error"
-                                    icon="i-lucide-trash-2"
-                                    aria-label="Delete expense"
-                                    @click="remove(item)"
-                                />
-                            </div>
-                        </div>
-                        <UProgress :model-value="Math.min(100, item.pct_of_income)" size="xs" color="neutral" />
-                    </div>
+                    <CashflowItemRow
+                        v-for="item in expenses"
+                        :key="item.id"
+                        :item="item"
+                        :base-currency="baseCurrency"
+                        show-progress
+                        @edit="openEdit"
+                        @delete="remove"
+                    />
                 </div>
             </UCard>
         </div>
 
-        <!-- Add/Edit Modal -->
-        <UModal v-model:open="modalOpen" :title="editingId ? 'Edit Cash Flow Entry' : 'New Cash Flow Entry'">
+        <!-- Add/Edit Slideover -->
+        <USlideover
+            v-model:open="modalOpen"
+            :title="editingId ? 'Edit Cash Flow Entry' : form.kind === 'income' ? 'Add Income' : 'Add Expense'"
+            description="Recurring entries are normalized to monthly equivalents for your surplus calculation."
+        >
             <template #body>
-                <form class="space-y-4" @submit.prevent="save">
+                <form class="space-y-5" @submit.prevent="save">
                     <UFormField label="Name" name="name" :error="form.errors.name">
-                        <UInput v-model="form.name" placeholder="e.g. Salary, Rent, Internet" class="w-full" required />
+                        <UInput
+                            v-model="form.name"
+                            size="md"
+                            placeholder="e.g. Salary, Rent, Internet"
+                            class="w-full"
+                            required
+                        />
                     </UFormField>
 
-                    <div class="grid grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <UFormField label="Amount" name="amount_minor">
-                            <UInput v-model="amountInput" type="number" step="0.01" min="0" class="w-full" required />
+                            <UInput
+                                v-model="amountInput"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                size="md"
+                                class="w-full"
+                                required
+                            />
                         </UFormField>
                         <UFormField label="Currency" name="currency">
-                            <USelect v-model="form.currency" :items="currencyOptions" class="w-full" />
+                            <USelect v-model="form.currency" :items="currencyOptions" size="md" class="w-full" />
                         </UFormField>
                         <UFormField label="Frequency" name="frequency">
-                            <USelect v-model="form.frequency" :items="frequencyOptions" class="w-full" />
+                            <USelect v-model="form.frequency" :items="frequencyOptions" size="md" class="w-full" />
                         </UFormField>
                     </div>
 
                     <UFormField label="Category (optional)" name="category">
                         <UInput
                             v-model="form.category"
+                            size="md"
                             placeholder="Housing, Subscriptions, Utilities..."
                             class="w-full"
                         />
                     </UFormField>
 
-                    <USwitch v-model="form.is_active" label="Active (include in monthly surplus)" />
+                    <USwitch v-model="form.is_active" size="md" label="Active (include in monthly surplus)" />
 
-                    <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" label="Cancel" @click="modalOpen = false" />
-                        <UButton type="submit" color="primary" :loading="form.processing" label="Save" />
+                    <div class="flex justify-end gap-2 pt-2">
+                        <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
+                        <UButton type="submit" color="primary" size="md" :loading="form.processing" label="Save" />
                     </div>
                 </form>
             </template>
-        </UModal>
+        </USlideover>
     </AppLayout>
 </template>

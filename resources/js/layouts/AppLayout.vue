@@ -152,28 +152,20 @@ function logout() {
 
             <UDashboardPanel>
                 <template #header>
-                    <UDashboardNavbar :title="props.title">
+                    <UDashboardNavbar :title="props.title" :ui="{ title: 'text-base sm:text-lg font-semibold' }">
                         <template #leading>
                             <UDashboardSidebarCollapse />
                         </template>
                         <template #right>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 shrink-0">
                                 <slot name="actions" />
-                                <UButton
-                                    v-if="!page.url.startsWith('/wishlist')"
-                                    to="/wishlist"
-                                    size="sm"
-                                    color="primary"
-                                    icon="i-lucide-plus"
-                                    label="Add Wish"
-                                />
                             </div>
                         </template>
                     </UDashboardNavbar>
                 </template>
 
                 <template #body>
-                    <div class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6">
+                    <div class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
                         <slot />
                     </div>
                 </template>
