@@ -33,19 +33,28 @@ const form = useForm({
     notes: '',
 });
 
-function openCreate(kind: 'income' | 'expense') {
+function resetForm(kind: 'income' | 'expense' = 'expense') {
     editingId.value = null;
-    form.reset();
+    form.clearErrors();
     form.kind = kind;
+    form.name = '';
+    form.amount_minor = 0;
     form.currency = baseCurrency.value;
     form.frequency = 'monthly';
+    form.category = '';
     form.is_active = true;
+    form.notes = '';
     amountInput.value = '';
+}
+
+function openCreate(kind: 'income' | 'expense') {
+    resetForm(kind);
     modalOpen.value = true;
 }
 
 function openEdit(item: CashflowItem) {
     editingId.value = item.id;
+    form.clearErrors();
     form.kind = item.kind;
     form.name = item.name;
     form.amount_minor = item.amount_minor;
@@ -70,12 +79,14 @@ function save() {
         form.transform(() => payload).put(`/cashflow/${editingId.value}`, {
             onSuccess: () => {
                 modalOpen.value = false;
+                resetForm();
             },
         });
     } else {
         form.transform(() => payload).post('/cashflow', {
             onSuccess: () => {
                 modalOpen.value = false;
+                resetForm();
             },
         });
     }

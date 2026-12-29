@@ -89,6 +89,7 @@ const debtInput = ref(minorToInput(props.summary.debt_minor));
 const debtForm = useForm({ debt_minor: props.summary.debt_minor });
 
 function openDebtModal() {
+    debtForm.clearErrors();
     debtInput.value = minorToInput(props.summary.debt_minor);
     debtModalOpen.value = true;
 }

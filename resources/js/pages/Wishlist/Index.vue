@@ -48,11 +48,16 @@ const groupForm = useForm({
     target_date: '',
 });
 
-function openCreateGroup() {
+function resetGroupForm() {
     editingGroupId.value = null;
-    groupForm.reset();
     groupForm.clearErrors();
+    groupForm.name = '';
     groupForm.priority = 'optional';
+    groupForm.target_date = '';
+}
+
+function openCreateGroup() {
+    resetGroupForm();
     groupModalOpen.value = true;
 }
 
@@ -76,6 +81,7 @@ function saveGroup() {
             .put(`/wishlist/groups/${editingGroupId.value}`, {
                 onSuccess: () => {
                     groupModalOpen.value = false;
+                    resetGroupForm();
                 },
             });
     } else {
@@ -84,6 +90,7 @@ function saveGroup() {
             .post('/wishlist/groups', {
                 onSuccess: () => {
                     groupModalOpen.value = false;
+                    resetGroupForm();
                 },
             });
     }
@@ -383,6 +390,8 @@ function confirmPurchase() {
         {
             onSuccess: () => {
                 purchaseModalOpen.value = false;
+                purchaseTarget.value = null;
+                deductAccountId.value = 'none';
             },
         },
     );

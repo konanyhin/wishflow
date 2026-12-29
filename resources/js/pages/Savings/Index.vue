@@ -28,18 +28,25 @@ const form = useForm({
     include_in_total: true,
 });
 
-function openCreate() {
+function resetForm() {
     editingId.value = null;
-    form.reset();
+    form.clearErrors();
+    form.name = '';
     form.currency = baseCurrency.value;
+    form.balance_minor = 0;
     form.account_type = 'bank';
     form.include_in_total = true;
     balanceInput.value = '0.00';
+}
+
+function openCreate() {
+    resetForm();
     modalOpen.value = true;
 }
 
 function openEdit(acc: SavingsAccount) {
     editingId.value = acc.id;
+    form.clearErrors();
     form.name = acc.name;
     form.currency = acc.currency;
     form.balance_minor = acc.balance_minor;
@@ -58,12 +65,14 @@ function save() {
         form.transform(() => payload).put(`/savings/${editingId.value}`, {
             onSuccess: () => {
                 modalOpen.value = false;
+                resetForm();
             },
         });
     } else {
         form.transform(() => payload).post('/savings', {
             onSuccess: () => {
                 modalOpen.value = false;
+                resetForm();
             },
         });
     }
@@ -89,6 +98,8 @@ function submitAdjust(sign: 1 | -1) {
         {
             onSuccess: () => {
                 adjustModalOpen.value = false;
+                adjustTarget.value = null;
+                deltaInput.value = '';
             },
         },
     );

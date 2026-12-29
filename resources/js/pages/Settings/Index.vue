@@ -70,11 +70,22 @@ const newHouseholdForm = useForm({
     base_currency: 'PLN',
 });
 
+function resetNewHouseholdForm() {
+    newHouseholdForm.clearErrors();
+    newHouseholdForm.name = '';
+    newHouseholdForm.base_currency = 'PLN';
+}
+
+function openNewHousehold() {
+    resetNewHouseholdForm();
+    newHouseholdOpen.value = true;
+}
+
 function createHousehold() {
     newHouseholdForm.post('/settings/households', {
         onSuccess: () => {
             newHouseholdOpen.value = false;
-            newHouseholdForm.reset();
+            resetNewHouseholdForm();
         },
     });
 }
@@ -89,6 +100,7 @@ const rateForm = useForm({
 function saveRate() {
     rateForm.post('/settings/rates', {
         onSuccess: () => {
+            rateForm.clearErrors();
             rateForm.rate = '';
         },
     });
@@ -104,7 +116,10 @@ function enable2fa() {
 }
 function confirm2fa() {
     confirm2faForm.post('/settings/two-factor/confirm', {
-        onSuccess: () => confirm2faForm.reset(),
+        onSuccess: () => {
+            confirm2faForm.clearErrors();
+            confirm2faForm.code = '';
+        },
     });
 }
 function disable2fa() {
@@ -127,7 +142,7 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                 color="neutral"
                 icon="i-lucide-plus"
                 label="New Household"
-                @click="newHouseholdOpen = true"
+                @click="openNewHousehold"
             />
         </template>
 
