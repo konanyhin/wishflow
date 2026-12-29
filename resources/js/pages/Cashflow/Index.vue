@@ -100,32 +100,42 @@ const frequencyOptions = [
         <Head title="Cash Flow" />
 
         <template #actions>
-            <UButton size="sm" variant="subtle" color="success" icon="i-lucide-plus" @click="openCreate('income')">
-                Add Income
-            </UButton>
-            <UButton size="sm" color="primary" icon="i-lucide-plus" @click="openCreate('expense')">
-                Add Expense
-            </UButton>
+            <UButton
+                size="sm"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-plus"
+                label="Add Income"
+                @click="openCreate('income')"
+            />
+            <UButton
+                size="sm"
+                variant="soft"
+                color="neutral"
+                icon="i-lucide-plus"
+                label="Add Expense"
+                @click="openCreate('expense')"
+            />
         </template>
 
         <!-- Summary Strip -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <UCard>
-                <p class="text-xs text-muted">Monthly Income</p>
-                <p class="mt-1 text-2xl font-semibold text-success tabular-nums">
+                <p class="text-sm text-muted">Monthly Income</p>
+                <p class="mt-2 text-2xl font-semibold tracking-tight text-success tabular-nums">
                     {{ formatMinor(props.totalIncomeMinor, baseCurrency) }}
                 </p>
             </UCard>
             <UCard>
-                <p class="text-xs text-muted">Monthly Expenses</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums">
+                <p class="text-sm text-muted">Monthly Expenses</p>
+                <p class="mt-2 text-2xl font-semibold tracking-tight text-highlighted tabular-nums">
                     {{ formatMinor(props.totalExpenseMinor, baseCurrency) }}
                 </p>
             </UCard>
             <UCard>
-                <p class="text-xs text-muted">Monthly Surplus (Остаток / мес)</p>
+                <p class="text-sm text-muted">Monthly Surplus</p>
                 <p
-                    class="mt-1 text-2xl font-semibold tabular-nums"
+                    class="mt-2 text-2xl font-semibold tracking-tight tabular-nums"
                     :class="props.monthlySurplusMinor < 0 ? 'text-error' : 'text-primary'"
                 >
                     {{ formatMinor(props.monthlySurplusMinor, baseCurrency) }}
@@ -133,37 +143,60 @@ const frequencyOptions = [
             </UCard>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <!-- Incomes -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-semibold">Recurring Income</h2>
-                        <UButton size="xs" variant="ghost" icon="i-lucide-plus" @click="openCreate('income')" />
+                    <div class="flex items-center justify-between gap-3 min-h-11">
+                        <div>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">Recurring Income</h2>
+                            <p class="text-xs text-muted mt-0.5">Regular household earnings normalized per month</p>
+                        </div>
+                        <UButton
+                            size="sm"
+                            variant="ghost"
+                            color="neutral"
+                            icon="i-lucide-plus"
+                            aria-label="Add income"
+                            @click="openCreate('income')"
+                        />
                     </div>
                 </template>
-                <div v-if="incomes.length === 0" class="py-8 text-center text-sm text-muted">
-                    No income sources added yet.
-                </div>
+
+                <UEmpty
+                    v-if="incomes.length === 0"
+                    icon="i-lucide-wallet"
+                    title="No income sources yet"
+                    description="Add salaries or recurring income to calculate your monthly surplus."
+                    :actions="[
+                        {
+                            label: 'Add income',
+                            icon: 'i-lucide-plus',
+                            variant: 'soft',
+                            onClick: () => openCreate('income'),
+                        },
+                    ]"
+                />
+
                 <div v-else class="divide-y divide-default">
                     <div
                         v-for="item in incomes"
                         :key="item.id"
-                        class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
+                        class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                     >
                         <div class="min-w-0">
                             <p
                                 class="font-medium text-sm truncate"
-                                :class="!item.is_active ? 'line-through text-muted' : ''"
+                                :class="!item.is_active ? 'line-through text-muted' : 'text-highlighted'"
                             >
                                 {{ item.name }}
                             </p>
-                            <p class="text-xs text-muted">
+                            <p class="text-xs text-muted mt-0.5">
                                 {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }}
                             </p>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <span class="text-sm font-semibold tabular-nums mr-2">
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
                                 {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
                             </span>
                             <UButton
@@ -171,6 +204,7 @@ const frequencyOptions = [
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-pencil"
+                                aria-label="Edit income"
                                 @click="openEdit(item)"
                             />
                             <UButton
@@ -178,6 +212,7 @@ const frequencyOptions = [
                                 variant="ghost"
                                 color="error"
                                 icon="i-lucide-trash-2"
+                                aria-label="Delete income"
                                 @click="remove(item)"
                             />
                         </div>
@@ -188,22 +223,45 @@ const frequencyOptions = [
             <!-- Expenses -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-semibold">Recurring Expenses</h2>
-                        <UButton size="xs" variant="ghost" icon="i-lucide-plus" @click="openCreate('expense')" />
+                    <div class="flex items-center justify-between gap-3 min-h-11">
+                        <div>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">Recurring Expenses</h2>
+                            <p class="text-xs text-muted mt-0.5">Fixed monthly bills and share of household income</p>
+                        </div>
+                        <UButton
+                            size="sm"
+                            variant="ghost"
+                            color="neutral"
+                            icon="i-lucide-plus"
+                            aria-label="Add expense"
+                            @click="openCreate('expense')"
+                        />
                     </div>
                 </template>
-                <div v-if="expenses.length === 0" class="py-8 text-center text-sm text-muted">
-                    No recurring expenses added yet.
-                </div>
+
+                <UEmpty
+                    v-if="expenses.length === 0"
+                    icon="i-lucide-receipt"
+                    title="No recurring expenses yet"
+                    description="Add rent, utilities, and subscriptions to see what remains for savings."
+                    :actions="[
+                        {
+                            label: 'Add expense',
+                            icon: 'i-lucide-plus',
+                            variant: 'soft',
+                            onClick: () => openCreate('expense'),
+                        },
+                    ]"
+                />
+
                 <div v-else class="divide-y divide-default">
-                    <div v-for="item in expenses" :key="item.id" class="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                    <div v-for="item in expenses" :key="item.id" class="py-3.5 first:pt-0 last:pb-0 space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
                                     <p
                                         class="font-medium text-sm truncate"
-                                        :class="!item.is_active ? 'line-through text-muted' : ''"
+                                        :class="!item.is_active ? 'line-through text-muted' : 'text-highlighted'"
                                     >
                                         {{ item.name }}
                                     </p>
@@ -211,13 +269,13 @@ const frequencyOptions = [
                                         {{ item.category }}
                                     </UBadge>
                                 </div>
-                                <p class="text-xs text-muted">
+                                <p class="text-xs text-muted mt-0.5">
                                     {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }} ·
                                     {{ item.pct_of_income }}% of income
                                 </p>
                             </div>
-                            <div class="flex items-center gap-1">
-                                <span class="text-sm font-semibold tabular-nums mr-2">
+                            <div class="flex items-center gap-1 shrink-0">
+                                <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
                                     {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
                                 </span>
                                 <UButton
@@ -225,6 +283,7 @@ const frequencyOptions = [
                                     variant="ghost"
                                     color="neutral"
                                     icon="i-lucide-pencil"
+                                    aria-label="Edit expense"
                                     @click="openEdit(item)"
                                 />
                                 <UButton
@@ -232,6 +291,7 @@ const frequencyOptions = [
                                     variant="ghost"
                                     color="error"
                                     icon="i-lucide-trash-2"
+                                    aria-label="Delete expense"
                                     @click="remove(item)"
                                 />
                             </div>
@@ -247,7 +307,7 @@ const frequencyOptions = [
             <template #body>
                 <form class="space-y-4" @submit.prevent="save">
                     <UFormField label="Name" name="name" :error="form.errors.name">
-                        <UInput v-model="form.name" placeholder="e.g. Salary, Rent, Spotify" class="w-full" required />
+                        <UInput v-model="form.name" placeholder="e.g. Salary, Rent, Internet" class="w-full" required />
                     </UFormField>
 
                     <div class="grid grid-cols-3 gap-3">
@@ -263,14 +323,18 @@ const frequencyOptions = [
                     </div>
 
                     <UFormField label="Category (optional)" name="category">
-                        <UInput v-model="form.category" placeholder="Housing, Subscriptions, Food..." class="w-full" />
+                        <UInput
+                            v-model="form.category"
+                            placeholder="Housing, Subscriptions, Utilities..."
+                            class="w-full"
+                        />
                     </UFormField>
 
                     <USwitch v-model="form.is_active" label="Active (include in monthly surplus)" />
 
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" @click="modalOpen = false">Cancel</UButton>
-                        <UButton type="submit" color="primary" :loading="form.processing">Save</UButton>
+                        <UButton variant="ghost" color="neutral" label="Cancel" @click="modalOpen = false" />
+                        <UButton type="submit" color="primary" :loading="form.processing" label="Save" />
                     </div>
                 </form>
             </template>
