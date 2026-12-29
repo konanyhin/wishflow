@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
         // Wishlist groups & items
         route.get("/wishlist", wishlist::index);
         route.post("/wishlist/groups", wishlist::store_group);
+        route.post("/wishlist/groups/reorder", wishlist::reorder_groups);
         route.put("/wishlist/groups/{id}", wishlist::update_group);
         route.delete("/wishlist/groups/{id}", wishlist::destroy_group);
         route.post("/wishlist/items", wishlist::store_item);

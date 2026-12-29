@@ -182,6 +182,44 @@ pub async fn destroy_group(
 
 #[laravel::input]
 #[validate(authenticated)]
+pub struct ReorderGroupsForm {
+    pub group_ids: Vec<Uuid>,
+}
+
+pub async fn reorder_groups(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<ReorderGroupsForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let existing = WishlistGroup::query()
+        .filter(WishlistGroup::household_id.eq(household.id))
+        .order_by(WishlistGroup::position.asc())
+        .get()
+        .await?;
+
+    let mut ordered: Vec<WishlistGroup> = Vec::with_capacity(existing.len());
+    let mut remaining: Vec<WishlistGroup> = existing;
+
+    for target_id in &form.group_ids {
+        if let Some(idx) = remaining.iter().position(|g| g.id == *target_id) {
+            ordered.push(remaining.remove(idx));
+        }
+    }
+    ordered.extend(remaining);
+
+    for (pos, mut group) in ordered.into_iter().enumerate() {
+        let new_pos = pos as i32;
+        if group.position != new_pos {
+            update!(group { position: new_pos }).await?;
+        }
+    }
+
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
 pub struct StoreItemForm {
     pub group_id: Uuid,
     #[validate(required, max_length(255))]

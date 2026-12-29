@@ -186,3 +186,43 @@ async fn public_wishlist_shows_only_public_planned_items_to_guests(app: Applicat
 
     app.get("/u/arsenii-gifts").await.assert_ok();
 }
+
+#[laravel::test]
+async fn wishlist_groups_can_be_reordered(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Reorder User",
+            "email": "reorder@example.com",
+            "password": "super-secret-password",
+            "household_name": "Reorder Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("reorder@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    let groups = WishlistGroup::query()
+        .order_by(WishlistGroup::position.asc())
+        .get()
+        .await
+        .unwrap();
+    assert!(groups.len() >= 2);
+    let reversed_ids: Vec<_> = groups.iter().rev().map(|g| g.id).collect();
+
+    app.post("/wishlist/groups/reorder")
+        .acting_as(&user)
+        .json(json!({ "group_ids": reversed_ids }))
+        .await
+        .assert_redirect();
+
+    let reordered = WishlistGroup::query()
+        .order_by(WishlistGroup::position.asc())
+        .get()
+        .await
+        .unwrap();
+    let actual_ids: Vec<_> = reordered.iter().map(|g| g.id).collect();
+    assert_eq!(actual_ids, reversed_ids);
+}

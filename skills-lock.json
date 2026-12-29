@@ -427,6 +427,13 @@
       "source": "hostinger/hostinger-agent-skills",
       "sourceType": "github"
     },
+    "vueuse-functions": {
+      "commit": "1d68392e1c11b29cfbe95bb116e49889f260eb00",
+      "computedHash": "b7bae7036f6c72cdd2c0ccd6ad569725c76cf15e7e6bf4bccbfe9f6ea09f373a",
+      "skillPath": "skills/vueuse-functions/SKILL.md",
+      "source": "vueuse/skills",
+      "sourceType": "github"
+    },
     "wait-what": {
       "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
       "computedHash": "70c9bf9f5a84b6849760f9492f569d5aa12307a0310323fde5f583144730c26c",

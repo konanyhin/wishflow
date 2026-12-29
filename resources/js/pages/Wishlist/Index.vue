@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
-import { computed, ref } from 'vue';
+import { useLocalStorage } from '@vueuse/core';
+import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
@@ -20,10 +22,66 @@ const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?
 const search = ref('');
 const statusFilter = ref<'planned' | 'purchased' | 'all'>('planned');
 
+// Draggable group order (persisted to database via POST /wishlist/groups/reorder)
+const groupsContainer = useTemplateRef<HTMLElement>('groupsContainer');
+const orderedGroups = shallowRef<WishlistGroup[]>([...props.groups]);
+
+watch(
+    () => props.groups,
+    (next) => {
+        orderedGroups.value = [...next];
+    },
+    { deep: true },
+);
+
+useSortable(groupsContainer, orderedGroups, {
+    handle: '.group-drag-handle',
+    animation: 180,
+    ghostClass: 'opacity-40',
+    onUpdate: (evt) => {
+        if (evt.oldIndex === undefined || evt.newIndex === undefined || evt.oldIndex === evt.newIndex) return;
+        moveArrayElement(orderedGroups, evt.oldIndex, evt.newIndex, evt);
+        nextTick(() => {
+            router.post(
+                '/wishlist/groups/reorder',
+                { group_ids: orderedGroups.value.map((g) => g.id) },
+                { preserveScroll: true },
+            );
+        });
+    },
+});
+
+// Collapsible group state (persisted in browser localStorage via VueUse)
+const collapsedGroups = useLocalStorage<Record<string, boolean>>('wishflow:wishlist:collapsed-groups', {});
+
+function isGroupCollapsed(groupId: string): boolean {
+    return Boolean(collapsedGroups.value[groupId]);
+}
+
+function toggleGroupCollapsed(groupId: string) {
+    collapsedGroups.value = {
+        ...collapsedGroups.value,
+        [groupId]: !collapsedGroups.value[groupId],
+    };
+}
+
+const allGroupsCollapsed = computed(
+    () => orderedGroups.value.length > 0 && orderedGroups.value.every((g) => isGroupCollapsed(g.id)),
+);
+
+function toggleAllGroupsCollapsed() {
+    const nextCollapsed = !allGroupsCollapsed.value;
+    const nextState: Record<string, boolean> = { ...collapsedGroups.value };
+    for (const g of orderedGroups.value) {
+        nextState[g.id] = nextCollapsed;
+    }
+    collapsedGroups.value = nextState;
+}
+
 const filteredItemsByGroup = computed(() => {
     const q = search.value.trim().toLowerCase();
     const map = new Map<string, WishlistItem[]>();
-    for (const g of props.groups) {
+    for (const g of orderedGroups.value) {
         map.set(g.id, []);
     }
     for (const item of props.items) {
@@ -450,35 +508,81 @@ const savingsOptions = computed(() => [
                 placeholder="Search wishlist items..."
                 class="w-full sm:w-80"
             />
-            <UFieldGroup size="sm">
+            <div class="flex items-center gap-2 flex-wrap">
                 <UButton
-                    :variant="statusFilter === 'planned' ? 'soft' : 'outline'"
-                    :color="statusFilter === 'planned' ? 'primary' : 'neutral'"
-                    label="Planned"
-                    @click="statusFilter = 'planned'"
+                    v-if="orderedGroups.length > 1"
+                    size="sm"
+                    variant="ghost"
+                    color="neutral"
+                    :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
+                    :label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
+                    @click="toggleAllGroupsCollapsed"
                 />
-                <UButton
-                    :variant="statusFilter === 'purchased' ? 'soft' : 'outline'"
-                    :color="statusFilter === 'purchased' ? 'primary' : 'neutral'"
-                    label="Purchased"
-                    @click="statusFilter = 'purchased'"
-                />
-                <UButton
-                    :variant="statusFilter === 'all' ? 'soft' : 'outline'"
-                    :color="statusFilter === 'all' ? 'primary' : 'neutral'"
-                    label="All"
-                    @click="statusFilter = 'all'"
-                />
-            </UFieldGroup>
+                <UFieldGroup size="sm">
+                    <UButton
+                        :variant="statusFilter === 'planned' ? 'soft' : 'outline'"
+                        :color="statusFilter === 'planned' ? 'primary' : 'neutral'"
+                        label="Planned"
+                        @click="statusFilter = 'planned'"
+                    />
+                    <UButton
+                        :variant="statusFilter === 'purchased' ? 'soft' : 'outline'"
+                        :color="statusFilter === 'purchased' ? 'primary' : 'neutral'"
+                        label="Purchased"
+                        @click="statusFilter = 'purchased'"
+                    />
+                    <UButton
+                        :variant="statusFilter === 'all' ? 'soft' : 'outline'"
+                        :color="statusFilter === 'all' ? 'primary' : 'neutral'"
+                        label="All"
+                        @click="statusFilter = 'all'"
+                    />
+                </UFieldGroup>
+            </div>
         </div>
 
         <!-- Grouped Sections -->
-        <div class="space-y-6">
-            <UCard v-for="group in props.groups" :key="group.id">
+        <div ref="groupsContainer" class="space-y-6">
+            <UCard
+                v-for="group in orderedGroups"
+                :key="group.id"
+                :ui="isGroupCollapsed(group.id) ? { body: 'hidden', header: 'border-b-0' } : undefined"
+            >
                 <template #header>
                     <div class="flex items-center justify-between gap-3 flex-wrap min-h-9">
-                        <div class="flex items-center gap-2.5 flex-wrap">
-                            <h2 class="text-base font-semibold text-highlighted">{{ group.name }}</h2>
+                        <div class="flex items-center gap-2 flex-wrap min-w-0">
+                            <span
+                                class="group-drag-handle inline-flex items-center justify-center p-1 -ml-1 rounded text-muted hover:text-highlighted cursor-grab active:cursor-grabbing"
+                                title="Drag to reorder group"
+                                aria-label="Drag to reorder group"
+                            >
+                                <UIcon name="i-lucide-grip-vertical" class="size-4" />
+                            </span>
+                            <UButton
+                                size="xs"
+                                variant="ghost"
+                                color="neutral"
+                                icon="i-lucide-chevron-down"
+                                :aria-label="isGroupCollapsed(group.id) ? 'Expand group' : 'Collapse group'"
+                                :aria-expanded="!isGroupCollapsed(group.id)"
+                                :ui="{
+                                    leadingIcon: [
+                                        'transition-transform duration-150',
+                                        isGroupCollapsed(group.id) ? '-rotate-90' : '',
+                                    ],
+                                }"
+                                @click="toggleGroupCollapsed(group.id)"
+                            />
+                            <button
+                                type="button"
+                                class="text-base font-semibold text-highlighted hover:text-primary transition-colors text-left"
+                                @click="toggleGroupCollapsed(group.id)"
+                            >
+                                {{ group.name }}
+                            </button>
+                            <UBadge size="xs" color="neutral" variant="soft" class="tabular-nums">
+                                {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
+                            </UBadge>
                             <UBadge
                                 size="xs"
                                 :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
