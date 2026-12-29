@@ -93,8 +93,17 @@ pub async fn register(
         invalid!(invite_code => "Registration is invite-only on this Wishflow instance. Ask a household owner for an invite link.");
     }
 
+    let base_slug = slugify_username(&form.name);
+    let mut candidate = base_slug.clone();
+    let mut suffix = 1u32;
+    while User::query().filter(User::username.eq(&candidate)).exists().await? {
+        suffix += 1;
+        candidate = format!("{base_slug}-{suffix}");
+    }
+
     let user = create!(User {
         name: form.name.trim(),
+        username: Some(candidate),
         email: form.email.trim().to_lowercase(),
         email_verified_at: laravel::now(),
         password: form.password,
@@ -164,4 +173,24 @@ pub async fn two_factor_challenge(
 ) -> laravel::Result<Redirect> {
     two_factor.challenge(&form.code).await?;
     Ok(Redirect::intended(dashboard::index, ()))
+}
+
+fn slugify_username(name: &str) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in name.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    let trimmed = slug.trim_matches('-').to_string();
+    if trimmed.len() >= 2 {
+        trimmed.chars().take(32).collect()
+    } else {
+        format!("user-{}", laravel::str::random(6).to_ascii_lowercase())
+    }
 }
