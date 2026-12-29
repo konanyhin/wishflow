@@ -14,6 +14,8 @@ export default defineConfig(({ isSsrBuild }) => ({
             'target/**',
             'auto-imports.d.ts',
             'components.d.ts',
+            '.agents/**',
+            'skills-lock.json',
         ],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
@@ -21,7 +23,14 @@ export default defineConfig(({ isSsrBuild }) => ({
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'auto-imports.d.ts', 'components.d.ts'],
+        ignorePatterns: [
+            '**/*.md',
+            'resources/views/**',
+            'auto-imports.d.ts',
+            'components.d.ts',
+            '.agents/**',
+            'skills-lock.json',
+        ],
     },
     plugins: lazyPlugins(() => [
         laravel({
