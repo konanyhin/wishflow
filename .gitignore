@@ -11,7 +11,9 @@
 /.vite
 /.vscode
 /.zed
+/auto-imports.d.ts
 /bootstrap/ssr
+/components.d.ts
 /node_modules
 /public/build
 /public/hot
