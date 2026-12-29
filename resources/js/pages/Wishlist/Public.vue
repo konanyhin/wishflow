@@ -67,6 +67,19 @@ const props = defineProps<{
                                     {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
                                 </p>
 
+                                <div v-if="item.required_items?.length" class="pt-1 flex flex-wrap gap-1.5">
+                                    <UBadge
+                                        v-for="req in item.required_items"
+                                        :key="req.id"
+                                        size="xs"
+                                        color="warning"
+                                        variant="soft"
+                                        icon="i-lucide-link-2"
+                                    >
+                                        Requires: {{ req.name }}
+                                    </UBadge>
+                                </div>
+
                                 <p v-if="item.notes" class="text-sm text-muted pt-1">
                                     {{ item.notes }}
                                 </p>

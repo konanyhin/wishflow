@@ -90,6 +90,12 @@ export interface WishlistGroup {
     position: number;
 }
 
+export interface WishlistItemDependencyRef {
+    id: string;
+    name: string;
+    status: 'planned' | 'purchased' | 'archived';
+}
+
 export interface WishlistItem {
     id: string;
     group_id: string;
@@ -109,6 +115,14 @@ export interface WishlistItem {
     added_by_name: string;
     assigned_to_id: number | null;
     assigned_to_name: string | null;
+    required_item_ids: string[];
+    required_items: WishlistItemDependencyRef[];
+}
+
+export interface PublicItemDependencyRef {
+    id: string;
+    name: string;
+    is_public: boolean;
 }
 
 export interface PublicWishlistItem {
@@ -120,6 +134,7 @@ export interface PublicWishlistItem {
     url: string | null;
     image_url: string | null;
     notes: string | null;
+    required_items: PublicItemDependencyRef[];
 }
 
 export interface CashflowItem {
