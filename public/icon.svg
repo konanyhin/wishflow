@@ -1,4 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#10b981"/>
-  <path d="M16 22L23 44L32 28L41 44L48 22" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <defs>
+        <linearGradient id="wf-light-s1" x1="14" y1="20" x2="23" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#047857" />
+            <stop offset="100%" stop-color="#065f46" />
+        </linearGradient>
+        <linearGradient id="wf-light-s2" x1="23" y1="44" x2="32" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#059669" />
+            <stop offset="100%" stop-color="#10b981" />
+        </linearGradient>
+        <linearGradient id="wf-light-s3" x1="32" y1="20" x2="41" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#047857" />
+            <stop offset="100%" stop-color="#065f46" />
+        </linearGradient>
+        <linearGradient id="wf-light-s4" x1="41" y1="44" x2="50" y2="20" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#10b981" />
+            <stop offset="100%" stop-color="#34d399" />
+        </linearGradient>
+    </defs>
+    <rect width="64" height="64" rx="16" fill="#ecfdf5" />
+    <line x1="14" y1="20" x2="23" y2="44" stroke="url(#wf-light-s1)" stroke-width="8.5" stroke-linecap="round" />
+    <line x1="32" y1="20" x2="41" y2="44" stroke="url(#wf-light-s3)" stroke-width="8.5" stroke-linecap="round" />
+    <line x1="23" y1="44" x2="32" y2="20" stroke="url(#wf-light-s2)" stroke-width="8.5" stroke-linecap="round" />
+    <line x1="41" y1="44" x2="50" y2="20" stroke="url(#wf-light-s4)" stroke-width="8.5" stroke-linecap="round" />
 </svg>

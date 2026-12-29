@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import AppLogo from '@/components/AppLogo.vue';
 import { formatMinor } from '@/lib/money';
 import type { PublicWishlistItem } from '@/types';
 
@@ -87,7 +88,10 @@ const props = defineProps<{
                     </UCard>
                 </div>
 
-                <footer class="text-center text-xs text-muted pt-6">Powered by Wishflow</footer>
+                <footer class="flex items-center justify-center gap-2 text-xs text-muted pt-6">
+                    <AppLogo size="sm" />
+                    <span>Powered by Wishflow</span>
+                </footer>
             </div>
         </main>
     </UApp>

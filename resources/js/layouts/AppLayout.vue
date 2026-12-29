@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/vue3';
 import type { NavigationMenuItem } from '@nuxt/ui';
 import { useColorMode } from '@vueuse/core';
 import { computed, watch } from 'vue';
+import AppLogo from '@/components/AppLogo.vue';
 import type { SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -86,11 +87,7 @@ function logout() {
             <UDashboardSidebar collapsible resizable class="bg-elevated/40">
                 <template #header="{ collapsed }">
                     <div class="flex items-center gap-3 px-1 w-full">
-                        <div
-                            class="size-8 rounded-lg bg-primary text-inverted flex items-center justify-center font-bold text-sm shrink-0"
-                        >
-                            W
-                        </div>
+                        <AppLogo size="md" />
                         <div v-if="!collapsed" class="min-w-0 flex-1">
                             <p class="font-semibold text-sm text-highlighted leading-tight truncate">Wishflow</p>
                             <p class="text-xs text-muted leading-tight truncate mt-0.5">
