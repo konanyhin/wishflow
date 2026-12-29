@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
@@ -12,6 +13,7 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+const toast = useToast();
 const auth = computed(() => page.props.auth as SharedAuth);
 const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'PLN');
 
@@ -49,12 +51,14 @@ const groupForm = useForm({
 function openCreateGroup() {
     editingGroupId.value = null;
     groupForm.reset();
+    groupForm.clearErrors();
     groupForm.priority = 'optional';
     groupModalOpen.value = true;
 }
 
 function openEditGroup(group: WishlistGroup) {
     editingGroupId.value = group.id;
+    groupForm.clearErrors();
     groupForm.name = group.name;
     groupForm.priority = group.priority;
     groupForm.target_date = group.target_date ?? '';
@@ -91,11 +95,24 @@ function deleteGroup(group: WishlistGroup) {
     }
 }
 
-// Item modal + URL autofill
+// Item modal + URL autofill & image picker
 const itemModalOpen = ref(false);
 const editingItemId = ref<string | null>(null);
-const priceInput = ref('0.00');
+const priceInput = ref('');
 const fetchingMeta = ref(false);
+const candidateImages = ref<string[]>([]);
+const brokenImages = ref<Record<string, boolean>>({});
+
+type AutofillMode = 'all' | 'empty' | 'images';
+
+interface UrlMetaResponse {
+    title?: string | null;
+    price_minor?: number | null;
+    currency?: string | null;
+    image_url?: string | null;
+    images?: string[];
+    warning?: string | null;
+}
 
 const itemForm = useForm({
     group_id: '',
@@ -110,19 +127,49 @@ const itemForm = useForm({
     notes: '',
 });
 
-function openCreateItem(defaultGroupId?: string) {
+const visibleCandidateImages = computed(() => {
+    const list: string[] = [];
+    const seen = new Set<string>();
+    const current = itemForm.image_url.trim();
+    if (current && !brokenImages.value[current]) {
+        seen.add(current);
+        list.push(current);
+    }
+    for (const img of candidateImages.value) {
+        if (!seen.has(img) && !brokenImages.value[img]) {
+            seen.add(img);
+            list.push(img);
+        }
+    }
+    return list;
+});
+
+function resetItemForm(defaultGroupId?: string) {
     editingItemId.value = null;
-    itemForm.reset();
+    itemForm.clearErrors();
     itemForm.group_id = defaultGroupId ?? props.groups[0]?.id ?? '';
-    itemForm.currency = baseCurrency.value;
+    itemForm.name = '';
     itemForm.quantity = 1;
+    itemForm.unit_price_minor = 0;
+    itemForm.currency = baseCurrency.value;
+    itemForm.url = '';
+    itemForm.image_url = '';
+    itemForm.assigned_to_id = null;
     itemForm.is_public = false;
+    itemForm.notes = '';
     priceInput.value = '';
+    candidateImages.value = [];
+    brokenImages.value = {};
+}
+
+function openCreateItem(defaultGroupId?: string) {
+    resetItemForm(defaultGroupId);
     itemModalOpen.value = true;
 }
 
 function openEditItem(item: WishlistItem) {
     editingItemId.value = item.id;
+    itemForm.clearErrors();
     itemForm.group_id = item.group_id;
     itemForm.name = item.name;
     itemForm.quantity = item.quantity;
@@ -134,6 +181,8 @@ function openEditItem(item: WishlistItem) {
     itemForm.is_public = item.is_public;
     itemForm.notes = item.notes ?? '';
     priceInput.value = minorToInput(item.unit_price_minor);
+    candidateImages.value = item.image_url ? [item.image_url] : [];
+    brokenImages.value = {};
     itemModalOpen.value = true;
 }
 
@@ -141,8 +190,41 @@ function togglePublic(item: WishlistItem) {
     router.post(`/wishlist/items/${item.id}/public`, {}, { preserveScroll: true });
 }
 
-async function autofillFromUrl() {
-    if (!itemForm.url.trim()) return;
+function markImageBroken(url: string) {
+    brokenImages.value = { ...brokenImages.value, [url]: true };
+}
+
+const autofillMenuItems = computed<DropdownMenuItem[][]>(() => [
+    [
+        {
+            label: 'Autofill all',
+            icon: 'i-lucide-wand-2',
+            onSelect: () => autofillFromUrl('all'),
+        },
+        {
+            label: 'Autofill empty only',
+            icon: 'i-lucide-sparkles',
+            onSelect: () => autofillFromUrl('empty'),
+        },
+        {
+            label: 'Fetch images only',
+            icon: 'i-lucide-images',
+            onSelect: () => autofillFromUrl('images'),
+        },
+    ],
+]);
+
+async function autofillFromUrl(mode: AutofillMode = 'all') {
+    const rawUrl = itemForm.url.trim();
+    if (!rawUrl) {
+        toast.add({
+            title: 'Enter a product URL first',
+            color: 'warning',
+            icon: 'i-lucide-link',
+        });
+        return;
+    }
+
     fetchingMeta.value = true;
     try {
         const csrf = document.cookie
@@ -156,13 +238,91 @@ async function autofillFromUrl() {
                 Accept: 'application/json',
                 ...(csrf ? { 'X-XSRF-TOKEN': decodeURIComponent(csrf) } : {}),
             },
-            body: JSON.stringify({ url: itemForm.url }),
+            body: JSON.stringify({ url: rawUrl }),
         });
-        if (res.ok) {
-            const meta = (await res.json()) as { title?: string | null; image_url?: string | null };
-            if (meta.title && !itemForm.name.trim()) itemForm.name = meta.title;
-            if (meta.image_url) itemForm.image_url = meta.image_url;
+
+        if (!res.ok) {
+            toast.add({
+                title: 'Autofill failed',
+                description: `Request returned HTTP ${res.status}. Try refreshing the page if this persists.`,
+                color: 'error',
+                icon: 'i-lucide-alert-circle',
+            });
+            return;
         }
+
+        const meta = (await res.json()) as UrlMetaResponse;
+        const foundImages =
+            Array.isArray(meta.images) && meta.images.length > 0 ? meta.images : meta.image_url ? [meta.image_url] : [];
+
+        if (foundImages.length > 0) {
+            brokenImages.value = {};
+            candidateImages.value = foundImages;
+        }
+
+        const filledParts: string[] = [];
+
+        if (mode !== 'images') {
+            if (meta.title && (mode === 'all' || !itemForm.name.trim())) {
+                itemForm.name = meta.title;
+                filledParts.push('title');
+            }
+
+            const currentPriceMinor = parseToMinor(priceInput.value);
+            if (meta.price_minor && meta.price_minor > 0 && (mode === 'all' || currentPriceMinor === 0)) {
+                priceInput.value = minorToInput(meta.price_minor);
+                filledParts.push('price');
+            }
+
+            if (
+                meta.currency &&
+                (CURRENCIES as readonly string[]).includes(meta.currency) &&
+                (mode === 'all' || currentPriceMinor === 0)
+            ) {
+                itemForm.currency = meta.currency;
+            }
+        }
+
+        const firstImage = foundImages[0] ?? meta.image_url ?? null;
+        if (firstImage) {
+            if (mode === 'all' || !itemForm.image_url.trim()) {
+                itemForm.image_url = firstImage;
+            }
+            filledParts.push(foundImages.length > 1 ? `${foundImages.length} images` : 'image');
+        }
+
+        if (meta.warning && filledParts.length === 0) {
+            toast.add({
+                title: 'Could not parse product',
+                description: meta.warning,
+                color: 'warning',
+                icon: 'i-lucide-alert-triangle',
+            });
+        } else if (filledParts.length > 0) {
+            toast.add({
+                title: 'Product details loaded',
+                description: `Found ${filledParts.join(', ')}.`,
+                color: 'success',
+                icon: 'i-lucide-check-circle',
+            });
+        } else {
+            toast.add({
+                title: 'Nothing new to fill',
+                description:
+                    mode === 'empty'
+                        ? 'All detected fields are already filled.'
+                        : 'No product metadata was found at this URL.',
+                color: 'neutral',
+                icon: 'i-lucide-info',
+            });
+        }
+    } catch {
+        toast.add({
+            title: 'Autofill failed',
+            description: 'Network error while fetching product metadata.',
+            color: 'error',
+            icon: 'i-lucide-alert-circle',
+        });
     } finally {
         fetchingMeta.value = false;
     }
@@ -184,6 +344,7 @@ function saveItem() {
             .put(`/wishlist/items/${editingItemId.value}`, {
                 onSuccess: () => {
                     itemModalOpen.value = false;
+                    resetItemForm();
                 },
             });
     } else {
@@ -192,6 +353,7 @@ function saveItem() {
             .post('/wishlist/items', {
                 onSuccess: () => {
                     itemModalOpen.value = false;
+                    resetItemForm();
                 },
             });
     }
@@ -540,8 +702,18 @@ const savingsOptions = computed(() => [
                                 icon="i-lucide-wand-2"
                                 :loading="fetchingMeta"
                                 label="Autofill"
-                                @click="autofillFromUrl"
+                                @click="autofillFromUrl('all')"
                             />
+                            <UDropdownMenu :items="autofillMenuItems">
+                                <UButton
+                                    type="button"
+                                    variant="outline"
+                                    color="neutral"
+                                    icon="i-lucide-chevron-down"
+                                    aria-label="Autofill options"
+                                    :disabled="fetchingMeta"
+                                />
+                            </UDropdownMenu>
                         </UFieldGroup>
                     </UFormField>
 
@@ -575,6 +747,76 @@ const savingsOptions = computed(() => [
                             />
                         </UFormField>
                     </div>
+
+                    <UFormField label="Product Image (optional)" name="image_url">
+                        <div class="space-y-2.5">
+                            <UFieldGroup class="w-full">
+                                <UInput
+                                    v-model="itemForm.image_url"
+                                    type="url"
+                                    placeholder="Paste image URL or pick from page below..."
+                                    class="flex-1"
+                                />
+                                <UButton
+                                    v-if="itemForm.url.trim()"
+                                    type="button"
+                                    variant="outline"
+                                    color="neutral"
+                                    icon="i-lucide-images"
+                                    :loading="fetchingMeta"
+                                    aria-label="Fetch images from product URL"
+                                    @click="autofillFromUrl('images')"
+                                />
+                                <UButton
+                                    v-if="itemForm.image_url.trim()"
+                                    type="button"
+                                    variant="outline"
+                                    color="neutral"
+                                    icon="i-lucide-x"
+                                    aria-label="Clear image"
+                                    @click="itemForm.image_url = ''"
+                                />
+                            </UFieldGroup>
+
+                            <div v-if="visibleCandidateImages.length > 0" class="space-y-1.5">
+                                <p class="text-xs text-muted">
+                                    {{
+                                        visibleCandidateImages.length > 1
+                                            ? `Pick an image (${visibleCandidateImages.length} found):`
+                                            : 'Selected preview:'
+                                    }}
+                                </p>
+                                <div class="grid grid-cols-5 gap-2 max-h-40 overflow-y-auto p-0.5">
+                                    <button
+                                        v-for="img in visibleCandidateImages"
+                                        :key="img"
+                                        type="button"
+                                        class="relative aspect-square rounded-lg overflow-hidden border bg-elevated transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                        :class="
+                                            itemForm.image_url.trim() === img
+                                                ? 'border-primary ring-2 ring-primary'
+                                                : 'border-default hover:border-accented'
+                                        "
+                                        @click="itemForm.image_url = img"
+                                    >
+                                        <img
+                                            :src="img"
+                                            alt=""
+                                            loading="lazy"
+                                            class="w-full h-full object-cover"
+                                            @error="markImageBroken(img)"
+                                        />
+                                        <span
+                                            v-if="itemForm.image_url.trim() === img"
+                                            class="absolute top-1 right-1 size-4 rounded-full bg-primary text-inverted flex items-center justify-center shadow-xs"
+                                        >
+                                            <UIcon name="i-lucide-check" class="size-3" />
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </UFormField>
 
                     <div class="grid grid-cols-2 gap-3">
                         <UFormField label="Group" name="group_id">

@@ -10,8 +10,9 @@ use serde_json::json;
 use crate::models::{
     ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistPriority, WishlistStatus,
 };
-use crate::services::finance::{UrlMetadata, build_rate_map, convert_minor, fetch_url_metadata, record_activity};
+use crate::services::finance::{build_rate_map, convert_minor, record_activity};
 use crate::services::household::resolve_current_household;
+use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
 pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
     let household = resolve_current_household(&session, &user).await?;
