@@ -98,7 +98,10 @@ pub async fn regenerate_invite(
     })
     .await?;
 
-    inertia::flash("toast", json!({ "color": "success", "title": "Invite link regenerated" }))?;
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": "Invite link regenerated" }),
+    )?;
     Ok(Redirect::back())
 }
 
@@ -153,7 +156,10 @@ pub async fn remove_member(
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     if member_user_id == user.id {
-        inertia::flash("toast", json!({ "color": "error", "title": "You cannot remove yourself" }))?;
+        inertia::flash(
+            "toast",
+            json!({ "color": "error", "title": "You cannot remove yourself" }),
+        )?;
         return Ok(Redirect::back());
     }
 
@@ -231,10 +237,7 @@ pub async fn upsert_rate(
     Ok(Redirect::back())
 }
 
-pub async fn refresh_rates(
-    Authenticated(user): Authenticated<User>,
-    session: Session,
-) -> laravel::Result<Redirect> {
+pub async fn refresh_rates(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Redirect> {
     let household = resolve_current_household(&session, &user).await?;
     let count = refresh_household_rates(household.id).await?;
 

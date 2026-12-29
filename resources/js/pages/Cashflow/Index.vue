@@ -146,9 +146,16 @@ const frequencyOptions = [
                     No income sources added yet.
                 </div>
                 <div v-else class="divide-y divide-default">
-                    <div v-for="item in incomes" :key="item.id" class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                    <div
+                        v-for="item in incomes"
+                        :key="item.id"
+                        class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
+                    >
                         <div class="min-w-0">
-                            <p class="font-medium text-sm truncate" :class="!item.is_active ? 'line-through text-muted' : ''">
+                            <p
+                                class="font-medium text-sm truncate"
+                                :class="!item.is_active ? 'line-through text-muted' : ''"
+                            >
                                 {{ item.name }}
                             </p>
                             <p class="text-xs text-muted">
@@ -159,8 +166,20 @@ const frequencyOptions = [
                             <span class="text-sm font-semibold tabular-nums mr-2">
                                 {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
                             </span>
-                            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-pencil" @click="openEdit(item)" />
-                            <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="remove(item)" />
+                            <UButton
+                                size="xs"
+                                variant="ghost"
+                                color="neutral"
+                                icon="i-lucide-pencil"
+                                @click="openEdit(item)"
+                            />
+                            <UButton
+                                size="xs"
+                                variant="ghost"
+                                color="error"
+                                icon="i-lucide-trash-2"
+                                @click="remove(item)"
+                            />
                         </div>
                     </div>
                 </div>
@@ -182,7 +201,10 @@ const frequencyOptions = [
                         <div class="flex items-center justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <p class="font-medium text-sm truncate" :class="!item.is_active ? 'line-through text-muted' : ''">
+                                    <p
+                                        class="font-medium text-sm truncate"
+                                        :class="!item.is_active ? 'line-through text-muted' : ''"
+                                    >
                                         {{ item.name }}
                                     </p>
                                     <UBadge v-if="item.category" size="xs" color="neutral" variant="soft">
@@ -190,16 +212,28 @@ const frequencyOptions = [
                                     </UBadge>
                                 </div>
                                 <p class="text-xs text-muted">
-                                    {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }}
-                                    · {{ item.pct_of_income }}% of income
+                                    {{ formatMinor(item.amount_minor, item.currency) }} / {{ item.frequency }} ·
+                                    {{ item.pct_of_income }}% of income
                                 </p>
                             </div>
                             <div class="flex items-center gap-1">
                                 <span class="text-sm font-semibold tabular-nums mr-2">
                                     {{ formatMinor(item.monthly_base_minor, baseCurrency) }}
                                 </span>
-                                <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-pencil" @click="openEdit(item)" />
-                                <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="remove(item)" />
+                                <UButton
+                                    size="xs"
+                                    variant="ghost"
+                                    color="neutral"
+                                    icon="i-lucide-pencil"
+                                    @click="openEdit(item)"
+                                />
+                                <UButton
+                                    size="xs"
+                                    variant="ghost"
+                                    color="error"
+                                    icon="i-lucide-trash-2"
+                                    @click="remove(item)"
+                                />
                             </div>
                         </div>
                         <UProgress :model-value="Math.min(100, item.pct_of_income)" size="xs" color="neutral" />

@@ -166,7 +166,13 @@ pub async fn destroy_group(
 
     let name = group.name.clone();
     group.delete().await?;
-    record_activity(household.id, user.id, "group.deleted", format!("Deleted group \"{name}\"")).await;
+    record_activity(
+        household.id,
+        user.id,
+        "group.deleted",
+        format!("Deleted group \"{name}\""),
+    )
+    .await;
     inertia::flash("toast", json!({ "color": "neutral", "title": "Group deleted" }))?;
 
     Ok(Redirect::back())
@@ -349,7 +355,13 @@ pub async fn toggle_purchased(
             update!(acc { balance_minor: new_bal }).await?;
         }
 
-        record_activity(household.id, user.id, "item.purchased", format!("Purchased \"{}\"", item.name)).await;
+        record_activity(
+            household.id,
+            user.id,
+            "item.purchased",
+            format!("Purchased \"{}\"", item.name),
+        )
+        .await;
     }
 
     inertia::flash("toast", json!({ "color": "success", "title": "Status updated" }))?;

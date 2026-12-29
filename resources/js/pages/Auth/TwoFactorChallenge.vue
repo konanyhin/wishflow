@@ -29,9 +29,7 @@ function submit() {
                 />
             </UFormField>
 
-            <UButton type="submit" color="primary" block :loading="form.processing">
-                Verify
-            </UButton>
+            <UButton type="submit" color="primary" block :loading="form.processing"> Verify </UButton>
         </form>
     </AuthLayout>
 </template>

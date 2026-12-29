@@ -62,11 +62,7 @@ const simWaterfall = computed(() => {
         const fundingPercent =
             item.total_base_minor <= 0 ? 100 : Math.min(100, Math.round((funded * 100) / item.total_base_minor));
         const etaMonths =
-            shortfall === 0
-                ? 0
-                : surplus > 0
-                  ? Math.round((cumulativeShortfall / surplus) * 10) / 10
-                  : null;
+            shortfall === 0 ? 0 : surplus > 0 ? Math.round((cumulativeShortfall / surplus) * 10) / 10 : null;
 
         return {
             ...item,
@@ -78,9 +74,7 @@ const simWaterfall = computed(() => {
 });
 
 const simTotalNeededMinor = computed(() => {
-    const wishlistTotal = includeOptional.value
-        ? props.summary.total_wishlist_minor
-        : props.summary.must_have_minor;
+    const wishlistTotal = includeOptional.value ? props.summary.total_wishlist_minor : props.summary.must_have_minor;
     return wishlistTotal + simDebtMinor.value;
 });
 
@@ -164,9 +158,7 @@ function saveDebt() {
                     <UIcon name="i-lucide-target" class="size-4 text-amber-500" />
                 </div>
                 <p class="mt-2 text-2xl font-semibold tabular-nums">{{ fmt(simRemainingMinor) }}</p>
-                <p class="mt-1 text-xs text-muted">
-                    of {{ fmt(simTotalNeededMinor) }} needed
-                </p>
+                <p class="mt-1 text-xs text-muted">of {{ fmt(simTotalNeededMinor) }} needed</p>
             </UCard>
 
             <UCard>
@@ -181,7 +173,8 @@ function saveDebt() {
                     {{ fmt(simMonthlySurplusMinor) }}
                 </p>
                 <p class="mt-1 text-xs text-muted">
-                    {{ fmt(props.summary.monthly_income_minor) }} in · {{ fmt(props.summary.monthly_expenses_minor) }} out
+                    {{ fmt(props.summary.monthly_income_minor) }} in ·
+                    {{ fmt(props.summary.monthly_expenses_minor) }} out
                 </p>
             </UCard>
 
@@ -274,7 +267,9 @@ function saveDebt() {
                                     >
                                         {{ item.group_name }}
                                     </UBadge>
-                                    <span v-if="item.quantity > 1" class="text-xs text-muted">×{{ item.quantity }}</span>
+                                    <span v-if="item.quantity > 1" class="text-xs text-muted"
+                                        >×{{ item.quantity }}</span
+                                    >
                                 </div>
                             </div>
 

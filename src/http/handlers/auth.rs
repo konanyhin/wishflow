@@ -108,7 +108,13 @@ pub async fn register(
             role: HouseholdRole::Member,
         })
         .await?;
-        record_activity(h.id, user.id, "member.joined", format!("{} joined the household", user.name)).await;
+        record_activity(
+            h.id,
+            user.id,
+            "member.joined",
+            format!("{} joined the household", user.name),
+        )
+        .await;
         h
     } else {
         let h_name = form

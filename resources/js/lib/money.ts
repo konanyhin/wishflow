@@ -1,4 +1,4 @@
-export const CURRENCIES = ['PLN', 'USD', 'EUR', 'UAH', 'GBP'] as const;
+export const CURRENCIES: string[] = ['PLN', 'USD', 'EUR', 'UAH', 'GBP'];
 
 export function formatMinor(minor: number, currency: string): string {
     const amount = minor / 100;

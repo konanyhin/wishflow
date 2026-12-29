@@ -26,7 +26,9 @@ function submit() {
 <template>
     <AuthLayout
         :title="props.isFirstRun ? 'Set up Wishflow' : 'Join household'"
-        :subtitle="props.inviteHouseholdName ? `Invited to ${props.inviteHouseholdName}` : 'Self-hosted household budgeting'"
+        :subtitle="
+            props.inviteHouseholdName ? `Invited to ${props.inviteHouseholdName}` : 'Self-hosted household budgeting'
+        "
     >
         <UAlert
             v-if="!props.isFirstRun && !props.inviteHouseholdName"
@@ -39,7 +41,12 @@ function submit() {
         />
 
         <form class="space-y-4" @submit.prevent="submit">
-            <UFormField v-if="props.isFirstRun" label="Household Name" name="household_name" :error="form.errors.household_name">
+            <UFormField
+                v-if="props.isFirstRun"
+                label="Household Name"
+                name="household_name"
+                :error="form.errors.household_name"
+            >
                 <UInput v-model="form.household_name" placeholder="Our Household" class="w-full" required />
             </UFormField>
 
@@ -56,7 +63,13 @@ function submit() {
             </UFormField>
 
             <UFormField label="Password" name="password" :error="form.errors.password">
-                <UInput v-model="form.password" type="password" placeholder="At least 8 characters" class="w-full" required />
+                <UInput
+                    v-model="form.password"
+                    type="password"
+                    placeholder="At least 8 characters"
+                    class="w-full"
+                    required
+                />
             </UFormField>
 
             <UButton type="submit" color="primary" block :loading="form.processing">
