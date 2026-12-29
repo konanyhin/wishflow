@@ -72,3 +72,13 @@ pub struct WishlistItem {
     #[belongs_to(foreign_key = "assigned_to_id")]
     pub assigned_to: BelongsTo<Option<User>>,
 }
+
+#[model]
+pub struct WishlistItemDependency {
+    pub id: u64,
+    pub household_id: Uuid,
+    pub item_id: Uuid,
+    pub required_item_id: Uuid,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}

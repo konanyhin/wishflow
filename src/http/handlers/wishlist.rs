@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -8,7 +10,8 @@ use laravel::time::civil::Date;
 use serde_json::json;
 
 use crate::models::{
-    ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistPriority, WishlistStatus,
+    ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency, WishlistPriority,
+    WishlistStatus,
 };
 use crate::services::finance::{build_rate_map, convert_minor, record_activity};
 use crate::services::household::resolve_current_household;
@@ -30,6 +33,19 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         .get()
         .await?;
 
+    let dependencies = WishlistItemDependency::query()
+        .filter(WishlistItemDependency::household_id.eq(household.id))
+        .get()
+        .await?;
+
+    let item_lookup: HashMap<Uuid, &WishlistItem> = items.iter().map(|i| (i.id, i)).collect();
+    let mut deps_by_item: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for dep in &dependencies {
+        if item_lookup.contains_key(&dep.required_item_id) {
+            deps_by_item.entry(dep.item_id).or_default().push(dep.required_item_id);
+        }
+    }
+
     let rates = ExchangeRate::query()
         .filter(ExchangeRate::household_id.eq(household.id))
         .get()
@@ -47,6 +63,18 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         .map(|i| {
             let line_minor = i.unit_price_minor.saturating_mul(i64::from(i.quantity.max(1)));
             let total_base_minor = convert_minor(line_minor, &i.currency, &household.base_currency, &rate_map);
+            let req_ids = deps_by_item.get(&i.id).cloned().unwrap_or_default();
+            let req_items: Vec<serde_json::Value> = req_ids
+                .iter()
+                .filter_map(|req_id| item_lookup.get(req_id))
+                .map(|req| {
+                    json!({
+                        "id": req.id,
+                        "name": req.name,
+                        "status": req.status,
+                    })
+                })
+                .collect();
             json!({
                 "id": i.id,
                 "group_id": i.group_id,
@@ -66,6 +94,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
                 "added_by_name": i.added_by.name,
                 "assigned_to_id": i.assigned_to_id,
                 "assigned_to_name": i.assigned_to.as_ref().map(|u| u.name.as_str()),
+                "required_item_ids": req_ids,
+                "required_items": req_items,
             })
         })
         .collect();
@@ -235,6 +265,7 @@ pub struct StoreItemForm {
     pub assigned_to_id: Option<u64>,
     pub is_public: Option<bool>,
     pub notes: Option<String>,
+    pub required_item_ids: Option<Vec<Uuid>>,
 }
 
 pub async fn store_item(
@@ -273,6 +304,10 @@ pub async fn store_item(
     })
     .await?;
 
+    if let Some(req_ids) = form.required_item_ids.as_deref() {
+        sync_item_dependencies(household.id, item.id, req_ids).await?;
+    }
+
     record_activity(
         household.id,
         user.id,
@@ -307,6 +342,7 @@ pub struct UpdateItemForm {
     pub assigned_to_id: Option<u64>,
     pub is_public: Option<bool>,
     pub notes: Option<String>,
+    pub required_item_ids: Option<Vec<Uuid>>,
 }
 
 pub async fn update_item(
@@ -339,6 +375,10 @@ pub async fn update_item(
         notes: form.notes,
     })
     .await?;
+
+    if let Some(req_ids) = form.required_item_ids.as_deref() {
+        sync_item_dependencies(household.id, item.id, req_ids).await?;
+    }
 
     inertia::flash("toast", json!({ "color": "success", "title": "Item updated" }))?;
     Ok(Redirect::back())
@@ -525,9 +565,55 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
         .get()
         .await?;
 
+    let household_ids: HashSet<Uuid> = items.iter().map(|i| i.household_id).collect();
+    let mut deps_by_item: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    let mut all_req_ids: HashSet<Uuid> = HashSet::new();
+
+    for hid in &household_ids {
+        let deps = WishlistItemDependency::query()
+            .filter(WishlistItemDependency::household_id.eq(*hid))
+            .get()
+            .await?;
+        for dep in deps {
+            deps_by_item.entry(dep.item_id).or_default().push(dep.required_item_id);
+            all_req_ids.insert(dep.required_item_id);
+        }
+    }
+
+    let mut req_lookup: HashMap<Uuid, WishlistItem> = HashMap::new();
+    for hid in &household_ids {
+        if all_req_ids.is_empty() {
+            break;
+        }
+        let household_items = WishlistItem::query()
+            .filter(WishlistItem::household_id.eq(*hid))
+            .get()
+            .await?;
+        for hi in household_items {
+            if all_req_ids.contains(&hi.id) {
+                req_lookup.insert(hi.id, hi);
+            }
+        }
+    }
+
     let public_items: Vec<serde_json::Value> = items
         .iter()
         .map(|i| {
+            let required_items: Vec<serde_json::Value> = deps_by_item
+                .get(&i.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|req_id| req_lookup.get(req_id))
+                .filter(|req| req.status != WishlistStatus::Purchased)
+                .map(|req| {
+                    json!({
+                        "id": req.id,
+                        "name": req.name,
+                        "is_public": req.is_public,
+                    })
+                })
+                .collect();
+
             json!({
                 "id": i.id,
                 "name": i.name,
@@ -537,6 +623,7 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
                 "url": i.url,
                 "image_url": i.image_url,
                 "notes": i.notes,
+                "required_items": required_items,
             })
         })
         .collect();
@@ -549,4 +636,73 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
             items => public_items,
         },
     ))
+}
+
+async fn sync_item_dependencies(household_id: Uuid, item_id: Uuid, requested_ids: &[Uuid]) -> laravel::Result<()> {
+    let valid_ids: HashSet<Uuid> = WishlistItem::query()
+        .filter(WishlistItem::household_id.eq(household_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+
+    let all_deps = WishlistItemDependency::query()
+        .filter(WishlistItemDependency::household_id.eq(household_id))
+        .get()
+        .await?;
+
+    // Build adjacency list of all other items to prevent circular dependencies
+    let mut graph: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    let mut existing_for_item: Vec<WishlistItemDependency> = Vec::new();
+    for dep in all_deps {
+        if dep.item_id == item_id {
+            existing_for_item.push(dep);
+        } else {
+            graph.entry(dep.item_id).or_default().push(dep.required_item_id);
+        }
+    }
+
+    let mut sanitized: Vec<Uuid> = Vec::new();
+    let mut seen: HashSet<Uuid> = HashSet::new();
+    for &req_id in requested_ids {
+        if req_id == item_id || !valid_ids.contains(&req_id) || !seen.insert(req_id) {
+            continue;
+        }
+        if creates_cycle(item_id, req_id, &graph) {
+            continue;
+        }
+        sanitized.push(req_id);
+    }
+
+    for dep in existing_for_item {
+        dep.delete().await?;
+    }
+
+    for req_id in sanitized {
+        create!(WishlistItemDependency {
+            household_id,
+            item_id,
+            required_item_id: req_id,
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+fn creates_cycle(item_id: Uuid, candidate_req_id: Uuid, graph: &HashMap<Uuid, Vec<Uuid>>) -> bool {
+    let mut stack = vec![candidate_req_id];
+    let mut visited: HashSet<Uuid> = HashSet::new();
+    while let Some(curr) = stack.pop() {
+        if curr == item_id {
+            return true;
+        }
+        if visited.insert(curr)
+            && let Some(neighbors) = graph.get(&curr)
+        {
+            stack.extend(neighbors.iter().copied());
+        }
+    }
+    false
 }

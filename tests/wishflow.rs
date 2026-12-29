@@ -1,4 +1,4 @@
-use app::models::{Household, User, WishlistGroup};
+use app::models::{Household, User, WishlistGroup, WishlistItem};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -225,4 +225,103 @@ async fn wishlist_groups_can_be_reordered(app: Application) {
         .unwrap();
     let actual_ids: Vec<_> = reordered.iter().map(|g| g.id).collect();
     assert_eq!(actual_ids, reversed_ids);
+}
+
+#[laravel::test]
+async fn wishlist_item_dependencies_and_public_display(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Deps User",
+            "email": "deps@example.com",
+            "password": "super-secret-password",
+            "household_name": "Deps Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("deps@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+    let username = user.username.clone().expect("username should be generated");
+    let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+
+    // Create prerequisite item A (private)
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "LG OLED TV",
+            "quantity": 1,
+            "unit_price_minor": 499900,
+            "currency": "PLN",
+            "is_public": false
+        }))
+        .await
+        .assert_redirect();
+
+    let tv = WishlistItem::first_where(WishlistItem::name.eq("LG OLED TV"))
+        .await
+        .unwrap()
+        .expect("TV item");
+
+    // Create public item B requiring item A
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "TV Wall Mount",
+            "quantity": 1,
+            "unit_price_minor": 29900,
+            "currency": "PLN",
+            "is_public": true,
+            "required_item_ids": [tv.id]
+        }))
+        .await
+        .assert_redirect();
+
+    let mount = WishlistItem::first_where(WishlistItem::name.eq("TV Wall Mount"))
+        .await
+        .unwrap()
+        .expect("mount item");
+
+    // Public wishlist shows Wall Mount and mentions LG OLED TV as a requirement
+    let public_res = app.get(format!("/u/{username}")).await;
+    public_res.assert_ok();
+    public_res.assert_see("TV Wall Mount");
+    public_res.assert_see("LG OLED TV");
+
+    // Attempting a cycle (TV requiring Wall Mount) should be ignored
+    app.put(format!("/wishlist/items/{}", tv.id))
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "LG OLED TV",
+            "quantity": 1,
+            "unit_price_minor": 499900,
+            "currency": "PLN",
+            "is_public": false,
+            "required_item_ids": [mount.id]
+        }))
+        .await
+        .assert_redirect();
+
+    let tv_deps = app::models::WishlistItemDependency::query()
+        .filter(app::models::WishlistItemDependency::item_id.eq(tv.id))
+        .get()
+        .await
+        .unwrap();
+    assert!(tv_deps.is_empty(), "circular dependency must not be saved");
+
+    // Once TV is marked purchased, public wishlist no longer lists TV as an unpurchased prerequisite
+    app.post(format!("/wishlist/items/{}/toggle", tv.id))
+        .acting_as(&user)
+        .json(json!({ "savings_account_id": null }))
+        .await
+        .assert_redirect();
+
+    let public_after = app.get(format!("/u/{username}")).await;
+    public_after.assert_ok();
+    public_after.assert_see("TV Wall Mount");
+    public_after.assert_dont_see("LG OLED TV");
 }

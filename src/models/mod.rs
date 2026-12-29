@@ -12,4 +12,4 @@ pub use exchange_rate::ExchangeRate;
 pub use household::{Household, HouseholdMember, HouseholdPolicy, HouseholdRole};
 pub use savings_account::{AccountType, SavingsAccount};
 pub use user::{User, UserFactory};
-pub use wishlist::{WishlistGroup, WishlistItem, WishlistPriority, WishlistStatus};
+pub use wishlist::{WishlistGroup, WishlistItem, WishlistItemDependency, WishlistPriority, WishlistStatus};

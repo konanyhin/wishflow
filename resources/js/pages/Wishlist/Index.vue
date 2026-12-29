@@ -190,7 +190,21 @@ const itemForm = useForm({
     assigned_to_id: null as number | null,
     is_public: false,
     notes: '',
+    required_item_ids: [] as string[],
 });
+
+const prerequisiteOptions = computed(() =>
+    props.items
+        .filter((i) => i.id !== editingItemId.value)
+        .map((i) => ({
+            label: i.status === 'purchased' ? `${i.name} (Purchased)` : i.name,
+            value: i.id,
+        })),
+);
+
+function unpurchasedDependencies(item: WishlistItem) {
+    return (item.required_items ?? []).filter((req) => req.status !== 'purchased');
+}
 
 const visibleCandidateImages = computed(() => {
     const list: string[] = [];
@@ -222,6 +236,7 @@ function resetItemForm(defaultGroupId?: string) {
     itemForm.assigned_to_id = null;
     itemForm.is_public = false;
     itemForm.notes = '';
+    itemForm.required_item_ids = [];
     priceInput.value = '';
     candidateImages.value = [];
     brokenImages.value = {};
@@ -245,6 +260,7 @@ function openEditItem(item: WishlistItem) {
     itemForm.assigned_to_id = item.assigned_to_id;
     itemForm.is_public = item.is_public;
     itemForm.notes = item.notes ?? '';
+    itemForm.required_item_ids = [...(item.required_item_ids ?? [])];
     priceInput.value = minorToInput(item.unit_price_minor);
     candidateImages.value = item.image_url ? [item.image_url] : [];
     brokenImages.value = {};
@@ -708,6 +724,16 @@ const savingsOptions = computed(() => [
                                     >
                                         Public
                                     </UBadge>
+                                    <UBadge
+                                        v-for="req in unpurchasedDependencies(item)"
+                                        :key="req.id"
+                                        size="xs"
+                                        color="warning"
+                                        variant="soft"
+                                        icon="i-lucide-link-2"
+                                    >
+                                        Requires: {{ req.name }}
+                                    </UBadge>
                                 </div>
                                 <p class="text-xs text-muted truncate mt-0.5">
                                     {{ formatMinor(item.unit_price_minor, item.currency) }} each
@@ -940,6 +966,22 @@ const savingsOptions = computed(() => [
                         </UFormField>
                     </div>
 
+                    <UFormField
+                        v-if="prerequisiteOptions.length > 0"
+                        label="Requires items (optional)"
+                        name="required_item_ids"
+                        hint="Warn before buying without these"
+                    >
+                        <USelectMenu
+                            v-model="itemForm.required_item_ids"
+                            :items="prerequisiteOptions"
+                            value-key="value"
+                            multiple
+                            placeholder="Select required items..."
+                            class="w-full"
+                        />
+                    </UFormField>
+
                     <UFormField label="Notes (optional)" name="notes">
                         <UTextarea v-model="itemForm.notes" :rows="2" class="w-full" />
                     </UFormField>
@@ -965,15 +1007,33 @@ const savingsOptions = computed(() => [
                     <p class="text-sm text-default">
                         Mark <strong class="text-highlighted">{{ purchaseTarget?.name }}</strong> as purchased?
                     </p>
+                    <UAlert
+                        v-if="purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0"
+                        color="warning"
+                        variant="soft"
+                        icon="i-lucide-alert-triangle"
+                        title="Required items not purchased yet"
+                        :description="`This item requires: ${unpurchasedDependencies(purchaseTarget)
+                            .map((r) => r.name)
+                            .join(', ')}.`"
+                    />
                     <UFormField label="Optionally deduct from a savings account">
                         <USelect v-model="deductAccountId" :items="savingsOptions" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
                         <UButton variant="ghost" color="neutral" label="Cancel" @click="purchaseModalOpen = false" />
                         <UButton
-                            color="success"
+                            :color="
+                                purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
+                                    ? 'warning'
+                                    : 'success'
+                            "
                             icon="i-lucide-check"
-                            label="Confirm Purchase"
+                            :label="
+                                purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
+                                    ? 'Purchase Anyway'
+                                    : 'Confirm Purchase'
+                            "
                             @click="confirmPurchase"
                         />
                     </div>
