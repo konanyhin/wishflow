@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import ActivityFeed from '@/components/ActivityFeed.vue';
+import SegmentedTabs from '@/components/SegmentedTabs.vue';
+import StatCard from '@/components/StatCard.vue';
+import WaterfallItemRow from '@/components/WaterfallItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { ActivityItem, DashboardSummary, SavingsAccount } from '@/types';
@@ -102,6 +106,11 @@ function saveDebt() {
         },
     });
 }
+const currencyTabs = computed(() => [
+    { label: props.summary.base_currency, value: 'base' },
+    { label: props.summary.display_currency, value: 'display' },
+    { label: props.summary.secondary_currency, value: 'secondary' },
+]);
 </script>
 
 <template>
@@ -109,93 +118,66 @@ function saveDebt() {
         <Head title="Dashboard" />
 
         <template #actions>
-            <UFieldGroup size="sm">
-                <UButton
-                    :variant="currencyMode === 'base' ? 'soft' : 'outline'"
-                    :color="currencyMode === 'base' ? 'primary' : 'neutral'"
-                    :label="props.summary.base_currency"
-                    @click="currencyMode = 'base'"
-                />
-                <UButton
-                    :variant="currencyMode === 'display' ? 'soft' : 'outline'"
-                    :color="currencyMode === 'display' ? 'primary' : 'neutral'"
-                    :label="props.summary.display_currency"
-                    @click="currencyMode = 'display'"
-                />
-                <UButton
-                    :variant="currencyMode === 'secondary' ? 'soft' : 'outline'"
-                    :color="currencyMode === 'secondary' ? 'primary' : 'neutral'"
-                    :label="props.summary.secondary_currency"
-                    @click="currencyMode = 'secondary'"
-                />
-            </UFieldGroup>
+            <UButton to="/wishlist" size="md" color="primary" icon="i-lucide-plus" label="Add Wish" />
         </template>
 
-        <!-- Top KPI Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <UCard>
-                <div class="flex items-center justify-between text-sm text-muted">
-                    <span>Total Saved</span>
-                    <UIcon name="i-lucide-piggy-bank" class="size-4 text-primary" />
-                </div>
-                <p class="mt-2.5 text-2xl font-semibold tracking-tight text-highlighted tabular-nums">
-                    {{ fmt(props.summary.total_saved_minor) }}
-                </p>
-                <p class="mt-1.5 text-xs text-muted">
-                    Across {{ props.savings.length }} account{{ props.savings.length === 1 ? '' : 's' }}
-                </p>
-            </UCard>
-
-            <UCard>
-                <div class="flex items-center justify-between text-sm text-muted">
-                    <span>Remaining to Save</span>
-                    <UIcon name="i-lucide-target" class="size-4 text-warning" />
-                </div>
-                <p class="mt-2.5 text-2xl font-semibold tracking-tight text-highlighted tabular-nums">
-                    {{ fmt(simRemainingMinor) }}
-                </p>
-                <p class="mt-1.5 text-xs text-muted">of {{ fmt(simTotalNeededMinor) }} total goal</p>
-            </UCard>
-
-            <UCard>
-                <div class="flex items-center justify-between text-sm text-muted">
-                    <span>Monthly Surplus</span>
-                    <UIcon name="i-lucide-trending-up" class="size-4 text-success" />
-                </div>
-                <p
-                    class="mt-2.5 text-2xl font-semibold tracking-tight tabular-nums"
-                    :class="simMonthlySurplusMinor < 0 ? 'text-error' : 'text-highlighted'"
-                >
-                    {{ fmt(simMonthlySurplusMinor) }}
-                </p>
-                <p class="mt-1.5 text-xs text-muted">
-                    {{ fmt(props.summary.monthly_income_minor) }} in ·
-                    {{ fmt(props.summary.monthly_expenses_minor) }} out
-                </p>
-            </UCard>
-
-            <UCard>
-                <div class="flex items-center justify-between text-sm text-muted">
-                    <span>Time to Goal</span>
-                    <UIcon name="i-lucide-calendar-clock" class="size-4 text-primary" />
-                </div>
-                <p class="mt-2.5 text-2xl font-semibold tracking-tight text-highlighted tabular-nums">
-                    <template v-if="simMonthsToGoal === 0">Funded</template>
-                    <template v-else-if="simMonthsToGoal !== null">{{ simMonthsToGoal }} mo</template>
-                    <template v-else>—</template>
-                </p>
-                <p class="mt-1.5 text-xs text-muted">
-                    Must-have: {{ fmt(props.summary.must_have_minor) }} ({{ props.summary.must_have_count }})
-                </p>
-            </UCard>
+        <!-- Currency Switcher Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg sm:text-xl font-semibold text-highlighted tracking-tight">Financial Overview</h2>
+                <p class="text-sm text-muted mt-0.5">Track savings, monthly surplus, and your wishlist timeline</p>
+            </div>
+            <SegmentedTabs
+                :model-value="currencyMode"
+                :items="currencyTabs"
+                size="md"
+                @update:model-value="(val) => (currencyMode = val as 'base' | 'display' | 'secondary')"
+            />
         </div>
 
-        <!-- What-If Simulator Bar -->
+        <!-- Top KPI Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <StatCard
+                label="Total Saved"
+                :value="fmt(props.summary.total_saved_minor)"
+                :subtitle="`Across ${props.savings.length} account${props.savings.length === 1 ? '' : 's'}`"
+                icon="i-lucide-piggy-bank"
+                tone="primary"
+            />
+            <StatCard
+                label="Remaining to Save"
+                :value="fmt(simRemainingMinor)"
+                :subtitle="`of ${fmt(simTotalNeededMinor)} total goal`"
+                icon="i-lucide-target"
+                tone="warning"
+            />
+            <StatCard
+                label="Monthly Surplus"
+                :value="fmt(simMonthlySurplusMinor)"
+                :subtitle="`${fmt(props.summary.monthly_income_minor)} in · ${fmt(props.summary.monthly_expenses_minor)} out`"
+                icon="i-lucide-trending-up"
+                :tone="simMonthlySurplusMinor < 0 ? 'error' : 'success'"
+                :value-class="simMonthlySurplusMinor < 0 ? 'text-error' : 'text-highlighted'"
+            />
+            <StatCard
+                label="Time to Goal"
+                :value="simMonthsToGoal === 0 ? 'Funded' : simMonthsToGoal !== null ? `${simMonthsToGoal} mo` : '—'"
+                :subtitle="`Must-have: ${fmt(props.summary.must_have_minor)} (${props.summary.must_have_count})`"
+                icon="i-lucide-calendar-clock"
+                tone="primary"
+            />
+        </div>
+
+        <!-- What-If Goal Simulator -->
         <UCard>
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div class="flex flex-wrap items-center gap-5">
-                    <USwitch v-model="includeOptional" label="Include optional items" />
-                    <USwitch v-model="includeDebt" label="Include debt / credit" />
+            <template #header>
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                        <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">Goal Simulator</h3>
+                        <p class="text-sm text-muted mt-0.5">
+                            Preview how extra monthly savings or toggling optional goals changes your timeline
+                        </p>
+                    </div>
                     <UButton
                         size="sm"
                         variant="outline"
@@ -205,23 +187,54 @@ function saveDebt() {
                         @click="openDebtModal"
                     />
                 </div>
+            </template>
 
-                <div class="flex items-center gap-4 min-w-64">
-                    <span class="text-sm text-muted whitespace-nowrap">
-                        Extra/mo:
-                        <strong class="font-semibold text-highlighted tabular-nums">
-                            +{{ extraMonthlyInput }} {{ props.summary.base_currency }}
-                        </strong>
-                    </span>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+                <div class="flex flex-col sm:flex-row sm:flex-wrap gap-4 sm:gap-6">
+                    <USwitch
+                        v-model="includeOptional"
+                        size="md"
+                        label="Include optional items"
+                        description="Count Optional groups in your total goal"
+                    />
+                    <USwitch
+                        v-model="includeDebt"
+                        size="md"
+                        label="Include debt / credit"
+                        description="Pay off household debt before goals"
+                    />
+                </div>
+
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-medium text-default">Extra monthly savings</span>
+                        <div class="flex items-center gap-2">
+                            <UBadge size="md" color="primary" variant="soft" class="tabular-nums font-semibold">
+                                +{{ extraMonthlyInput }} {{ props.summary.base_currency }} / mo
+                            </UBadge>
+                            <UButton
+                                v-if="extraMonthlyInput > 0"
+                                size="xs"
+                                variant="ghost"
+                                color="neutral"
+                                label="Reset"
+                                @click="extraMonthlyInput = 0"
+                            />
+                        </div>
+                    </div>
                     <USlider
                         v-model="extraMonthlyInput"
                         :min="0"
                         :max="3000"
                         :step="100"
                         color="primary"
-                        size="sm"
-                        class="w-36 sm:w-44"
+                        size="md"
+                        class="w-full"
                     />
+                    <div class="flex items-center justify-between text-xs text-muted tabular-nums">
+                        <span>0 {{ props.summary.base_currency }}</span>
+                        <span>+3,000 {{ props.summary.base_currency }} / mo</span>
+                    </div>
                 </div>
             </div>
         </UCard>
@@ -230,16 +243,23 @@ function saveDebt() {
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <UCard class="lg:col-span-2">
                 <template #header>
-                    <div class="flex items-center justify-between gap-3 min-h-11">
+                    <div class="flex items-center justify-between gap-3 flex-wrap">
                         <div>
-                            <h2 class="text-base font-semibold text-highlighted leading-snug">
+                            <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
                                 Waterfall Purchasing Queue
-                            </h2>
-                            <p class="text-xs text-muted mt-0.5">
+                            </h3>
+                            <p class="text-sm text-muted mt-0.5">
                                 Savings flow through Must-Have items first, then Optional
                             </p>
                         </div>
-                        <UButton to="/wishlist" size="sm" variant="soft" color="neutral" label="Manage Wishlist" />
+                        <UButton
+                            to="/wishlist"
+                            size="sm"
+                            variant="soft"
+                            color="neutral"
+                            trailing-icon="i-lucide-arrow-right"
+                            label="Manage Wishlist"
+                        />
                     </div>
                 </template>
 
@@ -252,85 +272,27 @@ function saveDebt() {
                 />
 
                 <div v-else class="divide-y divide-default">
-                    <div v-for="item in simWaterfall" :key="item.id" class="py-3.5 first:pt-0 last:pb-0 space-y-2.5">
-                        <div class="flex items-start justify-between gap-4">
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <a
-                                        v-if="item.url"
-                                        :href="item.url"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="font-medium text-sm text-highlighted hover:text-primary hover:underline truncate"
-                                    >
-                                        {{ item.name }}
-                                    </a>
-                                    <span v-else class="font-medium text-sm text-highlighted truncate">
-                                        {{ item.name }}
-                                    </span>
-
-                                    <UBadge
-                                        size="xs"
-                                        :color="item.priority === 'must_have' ? 'primary' : 'neutral'"
-                                        variant="subtle"
-                                    >
-                                        {{ item.group_name }}
-                                    </UBadge>
-                                    <span v-if="item.quantity > 1" class="text-xs text-muted">
-                                        ×{{ item.quantity }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="text-right shrink-0 flex items-center gap-2.5">
-                                <span class="text-sm font-semibold text-highlighted tabular-nums">
-                                    {{ fmt(item.total_base_minor) }}
-                                </span>
-                                <UBadge
-                                    size="xs"
-                                    :color="item.funding_percent === 100 ? 'success' : 'neutral'"
-                                    variant="soft"
-                                >
-                                    <template v-if="item.funding_percent === 100">Funded</template>
-                                    <template v-else-if="item.eta_months !== null">~{{ item.eta_months }} mo</template>
-                                    <template v-else>No surplus</template>
-                                </UBadge>
-                            </div>
-                        </div>
-
-                        <UProgress
-                            :model-value="item.funding_percent"
-                            :color="item.funding_percent === 100 ? 'success' : 'primary'"
-                            size="xs"
-                        />
-                    </div>
+                    <WaterfallItemRow
+                        v-for="item in simWaterfall"
+                        :key="item.id"
+                        :item="item"
+                        :formatted-total="fmt(item.total_base_minor)"
+                    />
                 </div>
             </UCard>
 
             <!-- Recent Activity -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between gap-3 min-h-11">
-                        <div>
-                            <h2 class="text-base font-semibold text-highlighted leading-snug">Household Activity</h2>
-                            <p class="text-xs text-muted mt-0.5">Recent updates from your household</p>
-                        </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
+                            Household Activity
+                        </h3>
+                        <p class="text-sm text-muted mt-0.5">Recent updates from your household</p>
                     </div>
                 </template>
 
-                <UEmpty
-                    v-if="props.recentActivity.length === 0"
-                    icon="i-lucide-activity"
-                    title="No activity yet"
-                    description="Updates made by household members will appear here."
-                />
-
-                <ul v-else class="divide-y divide-default">
-                    <li v-for="entry in props.recentActivity" :key="entry.id" class="py-3 first:pt-0 last:pb-0">
-                        <p class="text-sm font-medium text-default leading-snug">{{ entry.summary }}</p>
-                        <p class="text-xs text-muted mt-1">{{ entry.user_name }}</p>
-                    </li>
-                </ul>
+                <ActivityFeed :entries="props.recentActivity" />
             </UCard>
         </div>
 
@@ -339,7 +301,7 @@ function saveDebt() {
             <template #body>
                 <form class="space-y-4" @submit.prevent="saveDebt">
                     <UFormField :label="`Amount (${props.summary.base_currency})`" name="debt_minor">
-                        <UInput v-model="debtInput" type="number" step="0.01" min="0" class="w-full" />
+                        <UInput v-model="debtInput" type="number" step="0.01" min="0" size="lg" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
                         <UButton variant="ghost" color="neutral" label="Cancel" @click="debtModalOpen = false" />
