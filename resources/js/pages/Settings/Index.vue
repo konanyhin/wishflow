@@ -25,7 +25,6 @@ const inviteUrl = computed(() => {
 
 const { copy, copied } = useClipboard();
 
-// Household settings form
 const householdForm = useForm({
     name: household.value?.name ?? '',
     base_currency: household.value?.base_currency ?? 'PLN',
@@ -49,7 +48,6 @@ function removeMember(memberId: number, name: string) {
     }
 }
 
-// Create new household
 const newHouseholdOpen = ref(false);
 const newHouseholdForm = useForm({
     name: '',
@@ -65,7 +63,6 @@ function createHousehold() {
     });
 }
 
-// FX rate override form
 const rateForm = useForm({
     base_currency: 'USD',
     quote_currency: 'PLN',
@@ -85,7 +82,6 @@ function refreshLiveRates() {
     router.post('/settings/rates/refresh');
 }
 
-// 2FA
 const confirm2faForm = useForm({ code: '' });
 function enable2fa() {
     router.post('/settings/two-factor');
@@ -109,16 +105,28 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
         <Head title="Settings" />
 
         <template #actions>
-            <UButton size="sm" variant="subtle" color="neutral" icon="i-lucide-plus" @click="newHouseholdOpen = true">
-                New Household
-            </UButton>
+            <UButton
+                size="sm"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-plus"
+                label="New Household"
+                @click="newHouseholdOpen = true"
+            />
         </template>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <!-- Household Settings -->
             <UCard>
                 <template #header>
-                    <h2 class="font-semibold">Household Currencies & Name</h2>
+                    <div class="flex items-center justify-between gap-3 min-h-11">
+                        <div>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">
+                                Household Currencies & Name
+                            </h2>
+                            <p class="text-xs text-muted mt-0.5">Configure base and display currencies</p>
+                        </div>
+                    </div>
                 </template>
                 <form class="space-y-4" @submit.prevent="saveHousehold">
                     <UFormField label="Household Name" name="name" :error="householdForm.errors.name">
@@ -150,51 +158,64 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                             />
                         </UFormField>
                     </div>
-                    <UButton v-if="props.isOwner" type="submit" color="primary" :loading="householdForm.processing">
-                        Save Household
-                    </UButton>
+                    <UButton
+                        v-if="props.isOwner"
+                        type="submit"
+                        color="primary"
+                        size="sm"
+                        :loading="householdForm.processing"
+                        label="Save Household"
+                    />
                 </form>
             </UCard>
 
-            <!-- Household Members & Zero-SMTP Invite Link -->
+            <!-- Household Members & Invite Link -->
             <UCard>
                 <template #header>
-                    <h2 class="font-semibold">Household Members & Invite Link</h2>
+                    <div class="flex items-center justify-between gap-3 min-h-11">
+                        <div>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">
+                                Household Members & Invite Link
+                            </h2>
+                            <p class="text-xs text-muted mt-0.5">Share a private link — no email server required</p>
+                        </div>
+                    </div>
                 </template>
 
                 <div class="space-y-4">
-                    <div>
-                        <p class="text-xs text-muted mb-1.5">
-                            Share this link to invite family members (no email server required):
-                        </p>
-                        <div class="flex gap-2">
+                    <div class="flex items-center gap-2">
+                        <UFieldGroup class="flex-1">
                             <UInput :model-value="inviteUrl" readonly class="flex-1 font-mono text-xs" />
                             <UButton
-                                color="primary"
-                                variant="soft"
+                                color="neutral"
+                                variant="outline"
                                 :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                                :label="copied ? 'Copied' : 'Copy'"
                                 @click="copy(inviteUrl)"
-                            >
-                                {{ copied ? 'Copied' : 'Copy' }}
-                            </UButton>
+                            />
+                        </UFieldGroup>
+                        <UTooltip v-if="props.isOwner" text="Regenerate invite link">
                             <UButton
-                                v-if="props.isOwner"
                                 color="neutral"
                                 variant="ghost"
                                 icon="i-lucide-refresh-cw"
                                 aria-label="Regenerate invite link"
                                 @click="regenerateInvite"
                             />
-                        </div>
+                        </UTooltip>
                     </div>
 
-                    <div class="divide-y divide-default pt-2">
-                        <div v-for="m in auth.members" :key="m.id" class="py-2 flex items-center justify-between">
-                            <div>
-                                <p class="text-sm font-medium">{{ m.name }}</p>
-                                <p class="text-xs text-muted">{{ m.email }}</p>
+                    <div class="divide-y divide-default pt-1">
+                        <div
+                            v-for="m in auth.members"
+                            :key="m.id"
+                            class="py-2.5 flex items-center justify-between gap-2"
+                        >
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium text-highlighted truncate">{{ m.name }}</p>
+                                <p class="text-xs text-muted truncate">{{ m.email }}</p>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 shrink-0">
                                 <UBadge size="xs" :color="m.role === 'owner' ? 'primary' : 'neutral'" variant="subtle">
                                     {{ m.role }}
                                 </UBadge>
@@ -204,6 +225,7 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                                     variant="ghost"
                                     color="error"
                                     icon="i-lucide-user-minus"
+                                    aria-label="Remove member"
                                     @click="removeMember(m.id, m.name)"
                                 />
                             </div>
@@ -215,20 +237,19 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
             <!-- Exchange Rates -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-3 min-h-11">
                         <div>
-                            <h2 class="font-semibold">Exchange Rates</h2>
-                            <p class="text-xs text-muted">Auto-synced daily from NBP (with offline fallback)</p>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">Exchange Rates</h2>
+                            <p class="text-xs text-muted mt-0.5">Auto-synced daily from NBP with offline fallback</p>
                         </div>
                         <UButton
-                            size="xs"
+                            size="sm"
                             variant="soft"
                             color="primary"
                             icon="i-lucide-refresh-cw"
+                            label="Refresh Live"
                             @click="refreshLiveRates"
-                        >
-                            Refresh Live
-                        </UButton>
+                        />
                     </div>
                 </template>
 
@@ -237,11 +258,13 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         <div
                             v-for="r in props.rates"
                             :key="r.id"
-                            class="py-2 flex items-center justify-between text-sm"
+                            class="py-2.5 flex items-center justify-between text-sm"
                         >
-                            <span class="font-medium">{{ r.base_currency }} → {{ r.quote_currency }}</span>
+                            <span class="font-medium text-highlighted">
+                                {{ r.base_currency }} → {{ r.quote_currency }}
+                            </span>
                             <div class="flex items-center gap-2">
-                                <span class="font-mono tabular-nums">{{ r.rate }}</span>
+                                <span class="font-mono tabular-nums text-default">{{ r.rate }}</span>
                                 <UBadge size="xs" :color="r.is_manual ? 'warning' : 'neutral'" variant="soft">
                                     {{ r.is_manual ? 'manual' : 'auto' }}
                                 </UBadge>
@@ -249,18 +272,23 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         </div>
                     </div>
 
-                    <form class="pt-3 border-t border-default space-y-3" @submit.prevent="saveRate">
+                    <form class="pt-4 border-t border-default space-y-3" @submit.prevent="saveRate">
                         <p class="text-xs font-medium text-muted">Pin or override a rate</p>
                         <div class="grid grid-cols-3 gap-2">
                             <USelect v-model="rateForm.base_currency" :items="currencyOptions" />
                             <USelect v-model="rateForm.quote_currency" :items="currencyOptions" />
                             <UInput v-model="rateForm.rate" placeholder="4.11" required />
                         </div>
-                        <div class="flex items-center justify-between">
+                        <div class="flex items-center justify-between gap-2">
                             <USwitch v-model="rateForm.is_manual" label="Pin manual (skip auto-sync)" />
-                            <UButton type="submit" size="xs" color="primary" :loading="rateForm.processing">
-                                Save Rate
-                            </UButton>
+                            <UButton
+                                type="submit"
+                                size="sm"
+                                variant="soft"
+                                color="primary"
+                                :loading="rateForm.processing"
+                                label="Save Rate"
+                            />
                         </div>
                     </form>
                 </div>
@@ -269,7 +297,14 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
             <!-- Security / 2FA -->
             <UCard>
                 <template #header>
-                    <h2 class="font-semibold">Two-Factor Authentication (TOTP)</h2>
+                    <div class="flex items-center justify-between gap-3 min-h-11">
+                        <div>
+                            <h2 class="text-base font-semibold text-highlighted leading-snug">
+                                Two-Factor Authentication
+                            </h2>
+                            <p class="text-xs text-muted mt-0.5">Optional TOTP protection for your account</p>
+                        </div>
+                    </div>
                 </template>
 
                 <div v-if="auth.user?.has_two_factor" class="space-y-4">
@@ -281,11 +316,11 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                     />
                     <div
                         v-if="props.recoveryCodes?.length"
-                        class="p-3 rounded-lg bg-muted/40 font-mono text-xs grid grid-cols-2 gap-1.5"
+                        class="p-3 rounded-lg bg-elevated font-mono text-xs grid grid-cols-2 gap-1.5"
                     >
                         <span v-for="code in props.recoveryCodes" :key="code">{{ code }}</span>
                     </div>
-                    <UButton color="error" variant="soft" @click="disable2fa">Disable 2FA</UButton>
+                    <UButton color="error" variant="soft" size="sm" label="Disable 2FA" @click="disable2fa" />
                 </div>
 
                 <div v-else-if="props.pendingTwoFactor" class="space-y-4">
@@ -296,18 +331,23 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                     <p class="text-xs font-mono text-muted">Setup key: {{ props.pendingTwoFactor.key }}</p>
                     <form class="flex gap-2" @submit.prevent="confirm2fa">
                         <UInput v-model="confirm2faForm.code" placeholder="000000" class="flex-1" required />
-                        <UButton type="submit" color="primary" :loading="confirm2faForm.processing">Confirm</UButton>
+                        <UButton type="submit" color="primary" :loading="confirm2faForm.processing" label="Confirm" />
                     </form>
                 </div>
 
-                <div v-else class="space-y-3">
+                <div v-else class="space-y-4">
                     <p class="text-sm text-muted">
-                        Protect your household finances with an authenticator app (Google Authenticator, 1Password,
-                        Authy).
+                        Protect your household finances with an authenticator app such as Google Authenticator,
+                        1Password, or Authy.
                     </p>
-                    <UButton color="primary" variant="soft" icon="i-lucide-shield" @click="enable2fa">
-                        Enable Two-Factor Auth
-                    </UButton>
+                    <UButton
+                        color="primary"
+                        variant="soft"
+                        size="sm"
+                        icon="i-lucide-shield"
+                        label="Enable Two-Factor Auth"
+                        @click="enable2fa"
+                    />
                 </div>
             </UCard>
         </div>
@@ -328,8 +368,8 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         <USelect v-model="newHouseholdForm.base_currency" :items="currencyOptions" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" @click="newHouseholdOpen = false">Cancel</UButton>
-                        <UButton type="submit" color="primary" :loading="newHouseholdForm.processing">Create</UButton>
+                        <UButton variant="ghost" color="neutral" label="Cancel" @click="newHouseholdOpen = false" />
+                        <UButton type="submit" color="primary" :loading="newHouseholdForm.processing" label="Create" />
                     </div>
                 </form>
             </template>
