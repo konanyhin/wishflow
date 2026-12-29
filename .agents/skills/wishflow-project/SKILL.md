@@ -25,7 +25,7 @@ description: Wishflow project rules, architecture, and workflow. Activate before
 
 ## 4. Frontend (Vue 3 + Inertia v3 + Nuxt UI v4)
 
-- Consult `.agents/skills/nuxt-ui/SKILL.md` and its relevant references before editing UI components or layouts.
+- Consult `.agents/skills/nuxt-ui/SKILL.md` and `.agents/skills/vueuse-functions/SKILL.md` before editing UI components or layouts; prefer VueUse composables (`@vueuse/core`, `@vueuse/integrations`) over custom browser/state helpers.
 - Configure `@nuxt/ui/vite` with `router: 'inertia'` so `<UButton to="...">` and navigation components use Inertia natively — pass `to` directly instead of wrapping `<Link>` with `as-child`.
 - Use Nuxt UI components (`USlider`, `UCard`, `UModal`, `UDashboard*`, `UEmpty`, `UFieldGroup`) and semantic color tokens (`text-default`, `text-muted`, `bg-elevated`, `border-default`).
 - Treat Inertia page props as the single source of truth; use local Vue `ref`/`computed` for transient UI state.
