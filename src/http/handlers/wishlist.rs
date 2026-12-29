@@ -57,6 +57,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
                 "url": i.url,
                 "image_url": i.image_url,
                 "status": i.status,
+                "is_public": i.is_public,
                 "position": i.position,
                 "notes": i.notes,
                 "purchased_at": i.purchased_at,
@@ -193,6 +194,7 @@ pub struct StoreItemForm {
     pub url: Option<String>,
     pub image_url: Option<String>,
     pub assigned_to_id: Option<u64>,
+    pub is_public: Option<bool>,
     pub notes: Option<String>,
 }
 
@@ -226,6 +228,7 @@ pub async fn store_item(
         url: form.url,
         image_url: form.image_url,
         status: WishlistStatus::Planned,
+        is_public: form.is_public.unwrap_or(false),
         position: max_pos + 1,
         notes: form.notes,
     })
@@ -263,6 +266,7 @@ pub struct UpdateItemForm {
     pub url: Option<String>,
     pub image_url: Option<String>,
     pub assigned_to_id: Option<u64>,
+    pub is_public: Option<bool>,
     pub notes: Option<String>,
 }
 
@@ -292,6 +296,7 @@ pub async fn update_item(
         url: form.url,
         image_url: form.image_url,
         assigned_to_id: form.assigned_to_id,
+        is_public: form.is_public.unwrap_or(item.is_public),
         notes: form.notes,
     })
     .await?;
@@ -440,4 +445,69 @@ pub struct FetchUrlMetaForm {
 
 pub async fn fetch_url_meta(Valid(form): Valid<FetchUrlMetaForm>) -> Json<UrlMetadata> {
     Json(fetch_url_metadata(&form.url).await)
+}
+
+pub async fn toggle_public(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(id): Params<Uuid>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    let mut item = WishlistItem::query()
+        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+        .first_or_fail()
+        .await?;
+
+    let next_public = !item.is_public;
+    update!(item { is_public: next_public }).await?;
+
+    let title = if next_public {
+        "Item is now visible on public wishlist"
+    } else {
+        "Item hidden from public wishlist"
+    };
+    inertia::flash("toast", json!({ "color": "success", "title": title }))?;
+
+    Ok(Redirect::back())
+}
+
+pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Page> {
+    let slug = username.trim().to_ascii_lowercase();
+    let owner = User::query().filter(User::username.eq(&slug)).first_or_fail().await?;
+
+    let items = WishlistItem::query()
+        .filter(
+            WishlistItem::is_public.eq(true)
+                & WishlistItem::status.eq(WishlistStatus::Planned)
+                & (WishlistItem::assigned_to_id.eq(owner.id)
+                    | (WishlistItem::assigned_to_id.is_null() & WishlistItem::added_by_id.eq(owner.id))),
+        )
+        .order_by(WishlistItem::position.asc())
+        .get()
+        .await?;
+
+    let public_items: Vec<serde_json::Value> = items
+        .iter()
+        .map(|i| {
+            json!({
+                "id": i.id,
+                "name": i.name,
+                "quantity": i.quantity,
+                "unit_price_minor": i.unit_price_minor,
+                "currency": i.currency,
+                "url": i.url,
+                "image_url": i.image_url,
+                "notes": i.notes,
+            })
+        })
+        .collect();
+
+    Ok(inertia::render(
+        "Wishlist/Public",
+        props! {
+            ownerName => owner.name,
+            username => slug,
+            items => public_items,
+        },
+    ))
 }

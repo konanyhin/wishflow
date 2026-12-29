@@ -106,6 +106,7 @@ const itemForm = useForm({
     url: '',
     image_url: '',
     assigned_to_id: null as number | null,
+    is_public: false,
     notes: '',
 });
 
@@ -115,6 +116,7 @@ function openCreateItem(defaultGroupId?: string) {
     itemForm.group_id = defaultGroupId ?? props.groups[0]?.id ?? '';
     itemForm.currency = baseCurrency.value;
     itemForm.quantity = 1;
+    itemForm.is_public = false;
     priceInput.value = '';
     itemModalOpen.value = true;
 }
@@ -129,9 +131,14 @@ function openEditItem(item: WishlistItem) {
     itemForm.url = item.url ?? '';
     itemForm.image_url = item.image_url ?? '';
     itemForm.assigned_to_id = item.assigned_to_id;
+    itemForm.is_public = item.is_public;
     itemForm.notes = item.notes ?? '';
     priceInput.value = minorToInput(item.unit_price_minor);
     itemModalOpen.value = true;
+}
+
+function togglePublic(item: WishlistItem) {
+    router.post(`/wishlist/items/${item.id}/public`, {}, { preserveScroll: true });
 }
 
 async function autofillFromUrl() {
@@ -399,6 +406,15 @@ const savingsOptions = computed(() => [
                                     <UBadge v-if="item.assigned_to_name" size="xs" color="neutral" variant="soft">
                                         {{ item.assigned_to_name }}
                                     </UBadge>
+                                    <UBadge
+                                        v-if="item.is_public"
+                                        size="xs"
+                                        color="primary"
+                                        variant="soft"
+                                        icon="i-lucide-globe"
+                                    >
+                                        Public
+                                    </UBadge>
                                 </div>
                                 <p class="text-xs text-muted truncate">
                                     {{ formatMinor(item.unit_price_minor, item.currency) }} each
@@ -414,6 +430,18 @@ const savingsOptions = computed(() => [
                             <span class="text-sm font-semibold tabular-nums mr-2">
                                 {{ formatMinor(item.total_base_minor, baseCurrency) }}
                             </span>
+                            <UTooltip
+                                :text="item.is_public ? 'Hide from public gift list' : 'Show on public gift list'"
+                            >
+                                <UButton
+                                    size="xs"
+                                    :variant="item.is_public ? 'soft' : 'ghost'"
+                                    :color="item.is_public ? 'primary' : 'neutral'"
+                                    icon="i-lucide-globe"
+                                    aria-label="Toggle public gift wishlist visibility"
+                                    @click="togglePublic(item)"
+                                />
+                            </UTooltip>
                             <UButton
                                 v-if="item.status === 'planned'"
                                 size="xs"
@@ -539,6 +567,12 @@ const savingsOptions = computed(() => [
                     <UFormField label="Notes (optional)" name="notes">
                         <UTextarea v-model="itemForm.notes" :rows="2" class="w-full" />
                     </UFormField>
+
+                    <USwitch
+                        v-model="itemForm.is_public"
+                        label="Show on my public gift wishlist"
+                        description="Anyone with your /u/ link can view this item as a gift idea."
+                    />
 
                     <div class="flex justify-end gap-2">
                         <UButton variant="ghost" color="neutral" @click="itemModalOpen = false">Cancel</UButton>

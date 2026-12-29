@@ -57,6 +57,8 @@ pub struct WishlistItem {
     #[default]
     pub status: WishlistStatus,
     #[default]
+    pub is_public: bool,
+    #[default]
     pub position: i32,
     pub notes: Option<String>,
     pub purchased_at: Option<Timestamp>,
