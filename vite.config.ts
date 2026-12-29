@@ -41,7 +41,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         inertia(),
         vue(),
         ui({
-            inertia: true,
+            router: 'inertia',
             ui: {
                 colors: {
                     primary: 'emerald',

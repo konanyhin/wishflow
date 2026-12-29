@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Link, router, usePage } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
+import type { NavigationMenuItem } from '@nuxt/ui';
 import { useColorMode } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import type { SharedAuth } from '@/types';
@@ -45,7 +46,7 @@ watch(
     { immediate: true, deep: true },
 );
 
-const navItems = computed(() => [
+const navItems = computed<NavigationMenuItem[]>(() => [
     { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/', active: page.url === '/' },
     { label: 'Wishlist', icon: 'i-lucide-sparkles', to: '/wishlist', active: page.url.startsWith('/wishlist') },
     {
@@ -84,15 +85,15 @@ function logout() {
         <UDashboardGroup>
             <UDashboardSidebar collapsible resizable class="bg-elevated/40">
                 <template #header="{ collapsed }">
-                    <div class="flex items-center gap-2.5 px-1 w-full">
+                    <div class="flex items-center gap-3 px-1 w-full">
                         <div
-                            class="size-8 rounded-lg bg-primary flex items-center justify-center text-white font-bold shrink-0"
+                            class="size-8 rounded-lg bg-primary text-inverted flex items-center justify-center font-bold text-sm shrink-0"
                         >
                             W
                         </div>
                         <div v-if="!collapsed" class="min-w-0 flex-1">
-                            <p class="font-semibold text-sm truncate">Wishflow</p>
-                            <p class="text-xs text-muted truncate">
+                            <p class="font-semibold text-sm text-highlighted leading-tight truncate">Wishflow</p>
+                            <p class="text-xs text-muted leading-tight truncate mt-0.5">
                                 {{ auth.currentHousehold?.name ?? 'Household' }}
                             </p>
                         </div>
@@ -100,11 +101,12 @@ function logout() {
                 </template>
 
                 <template #default="{ collapsed }">
-                    <div v-if="!collapsed && auth.households.length > 1" class="px-1 mb-2">
+                    <div v-if="!collapsed && auth.households.length > 1" class="px-1 mb-3">
                         <UDropdownMenu :items="householdMenuItems" class="w-full">
                             <UButton
                                 color="neutral"
-                                variant="subtle"
+                                variant="outline"
+                                size="sm"
                                 block
                                 trailing-icon="i-lucide-chevrons-up-down"
                                 :label="auth.currentHousehold?.name ?? 'Select household'"
@@ -118,26 +120,34 @@ function logout() {
                 <template #footer="{ collapsed }">
                     <div class="flex items-center justify-between gap-2 w-full">
                         <div v-if="!collapsed" class="min-w-0">
-                            <p class="text-xs font-medium truncate">{{ auth.user?.name }}</p>
-                            <p class="text-[11px] text-muted truncate">{{ auth.user?.email }}</p>
+                            <p class="text-sm font-medium text-highlighted leading-tight truncate">
+                                {{ auth.user?.name }}
+                            </p>
+                            <p class="text-xs text-muted leading-tight truncate mt-0.5">
+                                {{ auth.user?.email }}
+                            </p>
                         </div>
-                        <div class="flex items-center gap-1">
-                            <UButton
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                :icon="colorMode === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
-                                aria-label="Toggle theme"
-                                @click="toggleTheme"
-                            />
-                            <UButton
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                icon="i-lucide-log-out"
-                                aria-label="Log out"
-                                @click="logout"
-                            />
+                        <div class="flex items-center gap-1 shrink-0">
+                            <UTooltip text="Toggle color mode">
+                                <UButton
+                                    color="neutral"
+                                    variant="ghost"
+                                    size="sm"
+                                    :icon="colorMode === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+                                    aria-label="Toggle theme"
+                                    @click="toggleTheme"
+                                />
+                            </UTooltip>
+                            <UTooltip text="Sign out">
+                                <UButton
+                                    color="neutral"
+                                    variant="ghost"
+                                    size="sm"
+                                    icon="i-lucide-log-out"
+                                    aria-label="Sign out"
+                                    @click="logout"
+                                />
+                            </UTooltip>
                         </div>
                     </div>
                 </template>
@@ -150,22 +160,23 @@ function logout() {
                             <UDashboardSidebarCollapse />
                         </template>
                         <template #right>
-                            <slot name="actions" />
-                            <UButton
-                                v-if="!page.url.startsWith('/wishlist')"
-                                as-child
-                                size="sm"
-                                color="primary"
-                                icon="i-lucide-plus"
-                            >
-                                <Link href="/wishlist">Add Wish</Link>
-                            </UButton>
+                            <div class="flex items-center gap-2">
+                                <slot name="actions" />
+                                <UButton
+                                    v-if="!page.url.startsWith('/wishlist')"
+                                    to="/wishlist"
+                                    size="sm"
+                                    color="primary"
+                                    icon="i-lucide-plus"
+                                    label="Add Wish"
+                                />
+                            </div>
                         </template>
                     </UDashboardNavbar>
                 </template>
 
                 <template #body>
-                    <div class="p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6">
+                    <div class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6">
                         <slot />
                     </div>
                 </template>

@@ -197,7 +197,6 @@ function saveItem() {
     }
 }
 
-// Mark purchased modal (with optional savings deduction)
 const purchaseModalOpen = ref(false);
 const purchaseTarget = ref<WishlistItem | null>(null);
 const deductAccountId = ref<string>('none');
@@ -239,8 +238,8 @@ function deleteItem(item: WishlistItem) {
 
 const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
 const priorityOptions = [
-    { label: 'Must Have (Обязательно)', value: 'must_have' },
-    { label: 'Optional (Необязательно)', value: 'optional' },
+    { label: 'Must Have', value: 'must_have' },
+    { label: 'Optional', value: 'optional' },
 ];
 const memberOptions = computed(() => [
     { label: 'Anyone / Household', value: null },
@@ -261,10 +260,15 @@ const savingsOptions = computed(() => [
         <Head title="Wishlist" />
 
         <template #actions>
-            <UButton size="sm" variant="subtle" color="neutral" icon="i-lucide-folder-plus" @click="openCreateGroup">
-                New Group
-            </UButton>
-            <UButton size="sm" color="primary" icon="i-lucide-plus" @click="openCreateItem()"> Add Item </UButton>
+            <UButton
+                size="sm"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-folder-plus"
+                label="New Group"
+                @click="openCreateGroup"
+            />
+            <UButton size="sm" color="primary" icon="i-lucide-plus" label="Add Item" @click="openCreateItem()" />
         </template>
 
         <!-- Filter Bar -->
@@ -273,43 +277,37 @@ const savingsOptions = computed(() => [
                 v-model="search"
                 icon="i-lucide-search"
                 placeholder="Search wishlist items..."
-                class="w-full sm:w-72"
+                class="w-full sm:w-80"
             />
-            <div class="inline-flex rounded-lg border border-default p-0.5 bg-elevated/60">
+            <UFieldGroup size="sm">
                 <UButton
-                    size="xs"
-                    :variant="statusFilter === 'planned' ? 'solid' : 'ghost'"
+                    :variant="statusFilter === 'planned' ? 'soft' : 'outline'"
                     :color="statusFilter === 'planned' ? 'primary' : 'neutral'"
+                    label="Planned"
                     @click="statusFilter = 'planned'"
-                >
-                    Planned
-                </UButton>
+                />
                 <UButton
-                    size="xs"
-                    :variant="statusFilter === 'purchased' ? 'solid' : 'ghost'"
+                    :variant="statusFilter === 'purchased' ? 'soft' : 'outline'"
                     :color="statusFilter === 'purchased' ? 'primary' : 'neutral'"
+                    label="Purchased"
                     @click="statusFilter = 'purchased'"
-                >
-                    Purchased
-                </UButton>
+                />
                 <UButton
-                    size="xs"
-                    :variant="statusFilter === 'all' ? 'solid' : 'ghost'"
+                    :variant="statusFilter === 'all' ? 'soft' : 'outline'"
                     :color="statusFilter === 'all' ? 'primary' : 'neutral'"
+                    label="All"
                     @click="statusFilter = 'all'"
-                >
-                    All
-                </UButton>
-            </div>
+                />
+            </UFieldGroup>
         </div>
 
         <!-- Grouped Sections -->
         <div class="space-y-6">
             <UCard v-for="group in props.groups" :key="group.id">
                 <template #header>
-                    <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <div class="flex items-center justify-between gap-3 flex-wrap min-h-9">
                         <div class="flex items-center gap-2.5 flex-wrap">
-                            <h2 class="font-semibold text-base">{{ group.name }}</h2>
+                            <h2 class="text-base font-semibold text-highlighted">{{ group.name }}</h2>
                             <UBadge
                                 size="xs"
                                 :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
@@ -328,16 +326,24 @@ const savingsOptions = computed(() => [
                             </UBadge>
                         </div>
 
-                        <div class="flex items-center gap-2">
-                            <span class="text-sm font-semibold tabular-nums">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
                                 {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
                             </span>
-                            <UButton size="xs" variant="ghost" icon="i-lucide-plus" @click="openCreateItem(group.id)" />
+                            <UButton
+                                size="xs"
+                                variant="ghost"
+                                color="neutral"
+                                icon="i-lucide-plus"
+                                aria-label="Add item to group"
+                                @click="openCreateItem(group.id)"
+                            />
                             <UButton
                                 size="xs"
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-pencil"
+                                aria-label="Edit group"
                                 @click="openEditGroup(group)"
                             />
                             <UButton
@@ -345,24 +351,32 @@ const savingsOptions = computed(() => [
                                 variant="ghost"
                                 color="error"
                                 icon="i-lucide-trash-2"
+                                aria-label="Delete group"
                                 @click="deleteGroup(group)"
                             />
                         </div>
                     </div>
                 </template>
 
-                <div
+                <UEmpty
                     v-if="(filteredItemsByGroup.get(group.id) ?? []).length === 0"
-                    class="py-6 text-center text-sm text-muted"
-                >
-                    No items in this group.
-                </div>
+                    icon="i-lucide-package-open"
+                    title="No items in this group"
+                    :actions="[
+                        {
+                            label: 'Add item',
+                            icon: 'i-lucide-plus',
+                            variant: 'soft',
+                            onClick: () => openCreateItem(group.id),
+                        },
+                    ]"
+                />
 
                 <div v-else class="divide-y divide-default">
                     <div
                         v-for="item in filteredItemsByGroup.get(group.id)"
                         :key="item.id"
-                        class="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                        class="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                     >
                         <div class="flex items-center gap-3 min-w-0">
                             <UButton
@@ -389,20 +403,24 @@ const savingsOptions = computed(() => [
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         class="font-medium text-sm hover:text-primary hover:underline truncate"
-                                        :class="item.status === 'purchased' ? 'line-through text-muted' : ''"
+                                        :class="
+                                            item.status === 'purchased' ? 'line-through text-muted' : 'text-highlighted'
+                                        "
                                     >
                                         {{ item.name }}
                                     </a>
                                     <span
                                         v-else
                                         class="font-medium text-sm truncate"
-                                        :class="item.status === 'purchased' ? 'line-through text-muted' : ''"
+                                        :class="
+                                            item.status === 'purchased' ? 'line-through text-muted' : 'text-highlighted'
+                                        "
                                     >
                                         {{ item.name }}
                                     </span>
-                                    <span v-if="item.quantity > 1" class="text-xs text-muted"
-                                        >×{{ item.quantity }}</span
-                                    >
+                                    <span v-if="item.quantity > 1" class="text-xs text-muted">
+                                        ×{{ item.quantity }}
+                                    </span>
                                     <UBadge v-if="item.assigned_to_name" size="xs" color="neutral" variant="soft">
                                         {{ item.assigned_to_name }}
                                     </UBadge>
@@ -416,7 +434,7 @@ const savingsOptions = computed(() => [
                                         Public
                                     </UBadge>
                                 </div>
-                                <p class="text-xs text-muted truncate">
+                                <p class="text-xs text-muted truncate mt-0.5">
                                     {{ formatMinor(item.unit_price_minor, item.currency) }} each
                                     <template v-if="item.currency !== baseCurrency">
                                         · {{ formatMinor(item.total_base_minor, baseCurrency) }}
@@ -427,7 +445,7 @@ const savingsOptions = computed(() => [
                         </div>
 
                         <div class="flex items-center gap-1 shrink-0">
-                            <span class="text-sm font-semibold tabular-nums mr-2">
+                            <span class="text-sm font-semibold text-highlighted tabular-nums mr-2">
                                 {{ formatMinor(item.total_base_minor, baseCurrency) }}
                             </span>
                             <UTooltip
@@ -448,6 +466,7 @@ const savingsOptions = computed(() => [
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-arrow-up"
+                                aria-label="Move up"
                                 @click="reorderItem(item, 'up')"
                             />
                             <UButton
@@ -456,6 +475,7 @@ const savingsOptions = computed(() => [
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-arrow-down"
+                                aria-label="Move down"
                                 @click="reorderItem(item, 'down')"
                             />
                             <UButton
@@ -463,6 +483,7 @@ const savingsOptions = computed(() => [
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-pencil"
+                                aria-label="Edit item"
                                 @click="openEditItem(item)"
                             />
                             <UButton
@@ -470,6 +491,7 @@ const savingsOptions = computed(() => [
                                 variant="ghost"
                                 color="error"
                                 icon="i-lucide-trash-2"
+                                aria-label="Delete item"
                                 @click="deleteItem(item)"
                             />
                         </div>
@@ -485,7 +507,7 @@ const savingsOptions = computed(() => [
                     <UFormField label="Group Name" name="name" :error="groupForm.errors.name">
                         <UInput
                             v-model="groupForm.name"
-                            placeholder="e.g. Home, Prikoly, Guitar"
+                            placeholder="e.g. Home, Tech, Hobbies"
                             class="w-full"
                             required
                         />
@@ -493,12 +515,12 @@ const savingsOptions = computed(() => [
                     <UFormField label="Priority" name="priority">
                         <USelect v-model="groupForm.priority" :items="priorityOptions" class="w-full" />
                     </UFormField>
-                    <UFormField label="Target Date (optional milestone)" name="target_date">
+                    <UFormField label="Target Date (optional)" name="target_date">
                         <UInput v-model="groupForm.target_date" type="date" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" @click="groupModalOpen = false">Cancel</UButton>
-                        <UButton type="submit" color="primary" :loading="groupForm.processing">Save</UButton>
+                        <UButton variant="ghost" color="neutral" label="Cancel" @click="groupModalOpen = false" />
+                        <UButton type="submit" color="primary" :loading="groupForm.processing" label="Save" />
                     </div>
                 </form>
             </template>
@@ -508,24 +530,23 @@ const savingsOptions = computed(() => [
         <UModal v-model:open="itemModalOpen" :title="editingItemId ? 'Edit Wishlist Item' : 'Add Wishlist Item'">
             <template #body>
                 <form class="space-y-4" @submit.prevent="saveItem">
-                    <UFormField label="Product URL (optional — paste & autofill)" name="url">
-                        <div class="flex gap-2">
+                    <UFormField label="Product URL (optional)" name="url">
+                        <UFieldGroup class="w-full">
                             <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
                             <UButton
                                 type="button"
-                                variant="soft"
+                                variant="outline"
                                 color="neutral"
                                 icon="i-lucide-wand-2"
                                 :loading="fetchingMeta"
+                                label="Autofill"
                                 @click="autofillFromUrl"
-                            >
-                                Autofill
-                            </UButton>
-                        </div>
+                            />
+                        </UFieldGroup>
                     </UFormField>
 
                     <UFormField label="Item Name" name="name" :error="itemForm.errors.name">
-                        <UInput v-model="itemForm.name" placeholder="e.g. Shure MV7+" class="w-full" required />
+                        <UInput v-model="itemForm.name" placeholder="e.g. 4K Smart TV" class="w-full" required />
                     </UFormField>
 
                     <div class="grid grid-cols-3 gap-3">
@@ -575,8 +596,8 @@ const savingsOptions = computed(() => [
                     />
 
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" @click="itemModalOpen = false">Cancel</UButton>
-                        <UButton type="submit" color="primary" :loading="itemForm.processing">Save</UButton>
+                        <UButton variant="ghost" color="neutral" label="Cancel" @click="itemModalOpen = false" />
+                        <UButton type="submit" color="primary" :loading="itemForm.processing" label="Save" />
                     </div>
                 </form>
             </template>
@@ -586,15 +607,20 @@ const savingsOptions = computed(() => [
         <UModal v-model:open="purchaseModalOpen" title="Mark as Purchased">
             <template #body>
                 <div class="space-y-4">
-                    <p class="text-sm">Mark <strong>{{ purchaseTarget?.name }}</strong> as purchased?</p>
+                    <p class="text-sm text-default">
+                        Mark <strong class="text-highlighted">{{ purchaseTarget?.name }}</strong> as purchased?
+                    </p>
                     <UFormField label="Optionally deduct from a savings account">
                         <USelect v-model="deductAccountId" :items="savingsOptions" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" @click="purchaseModalOpen = false">Cancel</UButton>
-                        <UButton color="success" icon="i-lucide-check" @click="confirmPurchase"
-                            >Confirm Purchase</UButton
-                        >
+                        <UButton variant="ghost" color="neutral" label="Cancel" @click="purchaseModalOpen = false" />
+                        <UButton
+                            color="success"
+                            icon="i-lucide-check"
+                            label="Confirm Purchase"
+                            @click="confirmPurchase"
+                        />
                     </div>
                 </div>
             </template>
