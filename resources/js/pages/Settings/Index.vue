@@ -24,6 +24,22 @@ const inviteUrl = computed(() => {
 });
 
 const { copy, copied } = useClipboard();
+const { copy: copyPublicUrl, copied: copiedPublicUrl } = useClipboard();
+
+const publicProfileForm = useForm({
+    username: auth.value.user?.username ?? '',
+});
+
+const publicWishlistUrl = computed(() => {
+    const slug = auth.value.user?.username ?? '';
+    if (!slug) return '';
+    if (typeof window === 'undefined') return `/u/${slug}`;
+    return `${window.location.origin}/u/${slug}`;
+});
+
+function savePublicProfile() {
+    publicProfileForm.put('/settings/public-profile');
+}
 
 // Household settings form
 const householdForm = useForm({
@@ -115,6 +131,67 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
         </template>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Public Gift Wishlist -->
+            <UCard class="lg:col-span-2">
+                <template #header>
+                    <div class="flex items-center justify-between gap-3 flex-wrap">
+                        <div>
+                            <h2 class="font-semibold">Public Gift Wishlist</h2>
+                            <p class="text-xs text-muted">Share a view-only gift list of items you mark as public</p>
+                        </div>
+                        <UButton
+                            v-if="publicWishlistUrl"
+                            :href="publicWishlistUrl"
+                            target="_blank"
+                            size="xs"
+                            variant="soft"
+                            color="primary"
+                            trailing-icon="i-lucide-external-link"
+                            label="Open Public Page"
+                        />
+                    </div>
+                </template>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                    <form class="space-y-3" @submit.prevent="savePublicProfile">
+                        <UFormField
+                            label="Public URL Slug (/u/your-slug)"
+                            name="username"
+                            :error="publicProfileForm.errors.username"
+                        >
+                            <div class="flex gap-2">
+                                <UInput
+                                    v-model="publicProfileForm.username"
+                                    placeholder="e.g. arsenii"
+                                    class="flex-1 font-mono text-sm"
+                                    required
+                                />
+                                <UButton
+                                    type="submit"
+                                    color="primary"
+                                    :loading="publicProfileForm.processing"
+                                    label="Save"
+                                />
+                            </div>
+                        </UFormField>
+                    </form>
+
+                    <div v-if="publicWishlistUrl" class="space-y-1.5">
+                        <p class="text-xs font-medium text-muted">Shareable link</p>
+                        <div class="flex gap-2">
+                            <UInput :model-value="publicWishlistUrl" readonly class="flex-1 font-mono text-xs" />
+                            <UButton
+                                color="neutral"
+                                variant="outline"
+                                :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-copy'"
+                                :label="copiedPublicUrl ? 'Copied' : 'Copy'"
+                                @click="copyPublicUrl(publicWishlistUrl)"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </UCard>
+
             <!-- Household Settings -->
             <UCard>
                 <template #header>

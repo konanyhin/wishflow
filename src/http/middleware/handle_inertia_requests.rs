@@ -40,6 +40,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             json!({
                 "id": u.id,
                 "name": u.name,
+                "username": u.username,
                 "email": u.email,
                 "has_two_factor": u.has_two_factor(),
             })

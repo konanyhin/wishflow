@@ -283,3 +283,45 @@ pub async fn disable_two_factor(two_factor: TwoFactor<User>) -> laravel::Result<
     )?;
     Ok(Redirect::back())
 }
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdatePublicProfileForm {
+    #[validate(required, min_length(2), max_length(40))]
+    pub username: String,
+}
+
+pub async fn update_public_profile(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<UpdatePublicProfileForm>,
+) -> laravel::Result<Redirect> {
+    let normalized = form.username.trim().to_ascii_lowercase();
+    let valid_chars = normalized
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !normalized.starts_with('-')
+        && !normalized.ends_with('-');
+
+    if !valid_chars || normalized.len() < 2 {
+        invalid!(username => "Use 2-40 lowercase letters, numbers, or hyphens (no leading/trailing hyphen).");
+    }
+
+    let taken = User::query()
+        .filter(User::username.eq(&normalized) & User::id.ne(user.id))
+        .exists()
+        .await?;
+    if taken {
+        invalid!(username => "This public wishlist URL is already taken.");
+    }
+
+    update!(user {
+        username: Some(normalized),
+    })
+    .await?;
+
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": "Public wishlist URL updated" }),
+    )?;
+    Ok(Redirect::back())
+}

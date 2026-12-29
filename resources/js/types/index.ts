@@ -1,6 +1,7 @@
 export interface AuthUser {
     id: number;
     name: string;
+    username: string | null;
     email: string;
     has_two_factor: boolean;
 }
@@ -100,6 +101,7 @@ export interface WishlistItem {
     url: string | null;
     image_url: string | null;
     status: 'planned' | 'purchased' | 'archived';
+    is_public: boolean;
     position: number;
     notes: string | null;
     purchased_at: string | null;
@@ -107,6 +109,17 @@ export interface WishlistItem {
     added_by_name: string;
     assigned_to_id: number | null;
     assigned_to_name: string | null;
+}
+
+export interface PublicWishlistItem {
+    id: string;
+    name: string;
+    quantity: number;
+    unit_price_minor: number;
+    currency: string;
+    url: string | null;
+    image_url: string | null;
+    notes: string | null;
 }
 
 export interface CashflowItem {

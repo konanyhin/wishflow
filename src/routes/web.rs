@@ -14,11 +14,14 @@ pub fn routes(route: &mut Router) {
         route.post("/two-factor-challenge", auth::two_factor_challenge);
     });
 
+    // Public guest wishlist
+    route.get("/u/{username}", wishlist::public_show);
+
     // Authenticated household routes
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
 
-        // Dashboard (automated Лист 1)
+        // Dashboard
         route.get("/", dashboard::index);
         route.patch("/household/debt", dashboard::update_debt);
 
@@ -30,6 +33,7 @@ pub fn routes(route: &mut Router) {
         route.post("/wishlist/items", wishlist::store_item);
         route.put("/wishlist/items/{id}", wishlist::update_item);
         route.post("/wishlist/items/{id}/toggle", wishlist::toggle_purchased);
+        route.post("/wishlist/items/{id}/public", wishlist::toggle_public);
         route.post("/wishlist/items/{id}/reorder", wishlist::reorder_item);
         route.delete("/wishlist/items/{id}", wishlist::destroy_item);
         route.post("/wishlist/fetch-meta", wishlist::fetch_url_meta);
@@ -49,6 +53,7 @@ pub fn routes(route: &mut Router) {
 
         // Settings, household management, FX rates & 2FA
         route.get("/settings", settings::index);
+        route.put("/settings/public-profile", settings::update_public_profile);
         route.put("/settings/household", settings::update_household);
         route.post("/settings/household/invite/regenerate", settings::regenerate_invite);
         route.post("/settings/households", settings::create_household);

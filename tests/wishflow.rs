@@ -120,3 +120,69 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
     // Dashboard renders cleanly with populated waterfall
     app.get("/").acting_as(&user).await.assert_ok();
 }
+
+#[laravel::test]
+async fn public_wishlist_shows_only_public_planned_items_to_guests(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Arsenii",
+            "email": "public-test@example.com",
+            "password": "super-secret-password",
+            "household_name": "Gift Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("public-test@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+    let username = user.username.clone().expect("username should be auto-generated");
+
+    let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+
+    // Add one public item and one private item
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "OLED TV",
+            "quantity": 1,
+            "unit_price_minor": 499900,
+            "currency": "PLN",
+            "is_public": true
+        }))
+        .await
+        .assert_redirect();
+
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "Secret Private Item",
+            "quantity": 1,
+            "unit_price_minor": 10000,
+            "currency": "PLN",
+            "is_public": false
+        }))
+        .await
+        .assert_redirect();
+
+    // Guest can view /u/{username} and sees OLED TV, not Secret Private Item
+    let response = app.get(format!("/u/{username}")).await;
+    response.assert_ok();
+    response.assert_see("OLED TV");
+    response.assert_dont_see("Secret Private Item");
+
+    // Unknown slug returns 404
+    app.get("/u/nonexistent-user-xyz").await.assert_not_found();
+
+    // User can update their public slug
+    app.put("/settings/public-profile")
+        .acting_as(&user)
+        .json(json!({ "username": "arsenii-gifts" }))
+        .await
+        .assert_redirect();
+
+    app.get("/u/arsenii-gifts").await.assert_ok();
+}
