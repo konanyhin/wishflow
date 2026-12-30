@@ -5,7 +5,7 @@ import ui from '@nuxt/ui/vue-plugin';
 import { createApp, h, type DefineComponent } from 'vue';
 
 void createInertiaApp({
-    title: (title) => (title ? `${title} — Wishflow` : 'Wishflow'),
+    title: (title) => (title ? (title.includes('Wishflow') ? title : `${title} — Wishflow`) : 'Wishflow'),
     resolve: (name) => {
         const pages = import.meta.glob<DefineComponent>('./pages/**/*.vue', { eager: true });
         const page = pages[`./pages/${name}.vue`];

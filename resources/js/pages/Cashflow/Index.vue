@@ -146,7 +146,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
         </template>
 
         <!-- Summary Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <StatCard
                 label="Monthly Income"
                 :value="formatMinor(props.totalIncomeMinor, baseCurrency)"
@@ -274,16 +274,21 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
         <!-- Add/Edit Slideover -->
         <USlideover
             v-model:open="modalOpen"
+            inset
             :title="editingId ? 'Edit Cash Flow Entry' : form.kind === 'income' ? 'Add Income' : 'Add Expense'"
             description="Recurring entries are normalized to monthly equivalents for your surplus calculation."
         >
             <template #body>
-                <form class="space-y-5" @submit.prevent="save">
+                <form id="cashflow-form" class="space-y-5" @submit.prevent="save">
                     <UFormField label="Name" name="name" :error="form.errors.name">
                         <UInput
                             v-model="form.name"
                             size="md"
-                            placeholder="e.g. Salary, Rent, Internet"
+                            :placeholder="
+                                form.kind === 'income'
+                                    ? 'e.g. Salary, Freelance, Bonus'
+                                    : 'e.g. Rent, Internet, Spotify'
+                            "
                             class="w-full"
                             required
                         />
@@ -297,6 +302,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                                 step="0.01"
                                 min="0"
                                 size="md"
+                                placeholder="0.00"
                                 class="w-full"
                                 required
                             />
@@ -313,18 +319,30 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                         <UInput
                             v-model="form.category"
                             size="md"
-                            placeholder="Housing, Subscriptions, Utilities..."
+                            :placeholder="
+                                form.kind === 'income'
+                                    ? 'e.g. Salary, Freelance, Dividends...'
+                                    : 'e.g. Housing, Subscriptions, Utilities...'
+                            "
                             class="w-full"
                         />
                     </UFormField>
 
                     <USwitch v-model="form.is_active" size="md" label="Active (include in monthly surplus)" />
-
-                    <div class="flex justify-end gap-2 pt-2">
-                        <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
-                        <UButton type="submit" color="primary" size="md" :loading="form.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <div class="flex justify-end gap-2 w-full">
+                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
+                    <UButton
+                        type="submit"
+                        form="cashflow-form"
+                        color="primary"
+                        size="md"
+                        :loading="form.processing"
+                        label="Save"
+                    />
+                </div>
             </template>
         </USlideover>
     </AppLayout>

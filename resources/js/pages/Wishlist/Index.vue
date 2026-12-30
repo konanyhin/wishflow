@@ -195,6 +195,8 @@ const itemForm = useForm({
     required_item_ids: [] as string[],
 });
 
+const itemSaving = computed(() => itemForm.processing);
+
 const prerequisiteOptions = computed(() =>
     props.items
         .filter((i) => i.id !== editingItemId.value)
@@ -567,22 +569,36 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                 placeholder="Search wishlist items..."
                 class="w-full sm:w-80"
             />
-            <div class="flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
-                <UButton
-                    v-if="orderedGroups.length > 1"
-                    size="sm"
-                    variant="ghost"
-                    color="neutral"
-                    :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
-                    :label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
-                    @click="toggleAllGroupsCollapsed"
-                />
+            <div class="flex items-center justify-between sm:justify-end gap-2">
                 <SegmentedTabs
                     :model-value="statusFilter"
                     :items="statusTabs"
                     size="md"
                     @update:model-value="(val) => (statusFilter = val as 'planned' | 'purchased' | 'all')"
                 />
+                <UTooltip
+                    v-if="orderedGroups.length > 1"
+                    :text="allGroupsCollapsed ? 'Expand all groups' : 'Collapse all groups'"
+                >
+                    <UButton
+                        size="md"
+                        variant="ghost"
+                        color="neutral"
+                        :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
+                        :aria-label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
+                        class="sm:hidden"
+                        @click="toggleAllGroupsCollapsed"
+                    />
+                    <UButton
+                        size="sm"
+                        variant="ghost"
+                        color="neutral"
+                        :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
+                        :label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
+                        class="hidden sm:inline-flex"
+                        @click="toggleAllGroupsCollapsed"
+                    />
+                </UTooltip>
             </div>
         </div>
 
@@ -752,11 +768,12 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
         <!-- Item Slideover -->
         <USlideover
             v-model:open="itemModalOpen"
+            inset
             :title="editingItemId ? 'Edit Wishlist Item' : 'Add Wishlist Item'"
             description="Paste a product link to autofill details and pick a photo, or enter manually."
         >
             <template #body>
-                <form class="space-y-5" @submit.prevent="saveItem">
+                <form id="wishlist-item-form" class="space-y-5" @submit.prevent="saveItem">
                     <UFormField label="Product URL (optional)" name="url">
                         <UFieldGroup class="w-full">
                             <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
@@ -917,18 +934,20 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         label="Show on my public gift wishlist"
                         description="Anyone with your /u/ link can view this item as a gift idea."
                     />
-
-                    <div class="flex justify-end gap-2 pt-2">
-                        <UButton
-                            variant="ghost"
-                            color="neutral"
-                            size="md"
-                            label="Cancel"
-                            @click="itemModalOpen = false"
-                        />
-                        <UButton type="submit" color="primary" size="md" :loading="itemForm.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <div class="flex justify-end gap-2 w-full">
+                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="itemModalOpen = false" />
+                    <UButton
+                        type="submit"
+                        form="wishlist-item-form"
+                        color="primary"
+                        size="md"
+                        :loading="itemSaving"
+                        label="Save"
+                    />
+                </div>
             </template>
         </USlideover>
 
@@ -957,9 +976,10 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         <UButton
                             :color="
                                 purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
-                                    ? 'warning'
+                                    ? 'error'
                                     : 'success'
                             "
+                            size="md"
                             icon="i-lucide-check"
                             :label="
                                 purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0

@@ -63,21 +63,24 @@ const props = defineProps<{
                                     </UBadge>
                                 </div>
 
-                                <p class="text-lg font-semibold text-primary tabular-nums">
-                                    {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
-                                </p>
+                                <div class="flex items-baseline gap-2 flex-wrap">
+                                    <p class="text-lg font-semibold text-primary tabular-nums">
+                                        {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
+                                    </p>
+                                    <span v-if="item.quantity > 1" class="text-xs text-muted tabular-nums">
+                                        ({{ formatMinor(item.unit_price_minor, item.currency) }} each)
+                                    </span>
+                                </div>
 
                                 <div v-if="item.required_items?.length" class="pt-1 flex flex-wrap gap-1.5">
-                                    <UBadge
+                                    <span
                                         v-for="req in item.required_items"
                                         :key="req.id"
-                                        size="xs"
-                                        color="warning"
-                                        variant="soft"
-                                        icon="i-lucide-link-2"
+                                        class="inline-flex items-center gap-1 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-xs font-medium"
                                     >
-                                        Requires: {{ req.name }}
-                                    </UBadge>
+                                        <UIcon name="i-lucide-link-2" class="size-3.5 shrink-0" />
+                                        <span>Requires: {{ req.name }}</span>
+                                    </span>
                                 </div>
 
                                 <p v-if="item.notes" class="text-sm text-muted pt-1">
