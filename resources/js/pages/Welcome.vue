@@ -251,7 +251,7 @@ const householdHighlights = [
                 >
                     <template #headline>
                         <UBadge color="primary" variant="subtle" size="md" icon="i-lucide-sparkles">
-                            Self-Hosted · Household Finance &amp; Wishlists
+                            Open Source · Self-Hosted Household Finance
                         </UBadge>
                     </template>
 
@@ -444,9 +444,9 @@ const householdHighlights = [
 
                 <UPageSection
                     id="self-hosting"
-                    headline="Built for Self-Hosting"
+                    headline="Open Source & Self-Hosted"
                     title="Private, fast, and made for real households"
-                    description="Keep your family finances under your own roof without subscriptions, ads, or bloated setup."
+                    description="Free, open-source software you can inspect, self-host, and own — keeping your family finances under your own roof without subscriptions or ads."
                     orientation="horizontal"
                     reverse
                     :features="selfHostFeatures"
@@ -466,9 +466,20 @@ const householdHighlights = [
                 <UPageSection>
                     <UPageCTA
                         title="Plan together, buy with confidence."
-                        description="Sign in to your household workspace or join your family with an invite link."
+                        description="Open-source and self-hosted. Sign in to your household workspace, join with an invite link, or explore the code on GitHub."
                         variant="subtle"
-                        :links="ctaLinks"
+                        :links="[
+                            ...ctaLinks,
+                            {
+                                label: 'View on GitHub',
+                                to: 'https://github.com/konanyhin/wishflow',
+                                target: '_blank',
+                                size: 'lg',
+                                color: 'neutral',
+                                variant: 'ghost',
+                                icon: 'i-lucide-github',
+                            },
+                        ]"
                     />
                 </UPageSection>
             </UMain>
@@ -477,7 +488,7 @@ const householdHighlights = [
                 <template #left>
                     <div class="flex items-center gap-2.5 text-sm text-muted">
                         <AppLogo size="sm" />
-                        <span>Wishflow · Household Finance &amp; Waterfall Wishlists</span>
+                        <span>Wishflow · Open-Source Household Finance &amp; Wishlists</span>
                     </div>
                 </template>
 
