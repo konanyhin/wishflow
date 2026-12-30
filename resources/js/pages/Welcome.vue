@@ -201,8 +201,8 @@ const householdHighlights = [
     <UApp>
         <Head title="Wishflow — Household Finance & Waterfall Wishlists" />
 
-        <div class="min-h-screen bg-default flex flex-col">
-            <UHeader title="Wishflow">
+        <div class="min-h-screen bg-elevated/40 flex flex-col">
+            <UHeader title="Wishflow" :ui="{ root: 'bg-default/80 backdrop-blur' }">
                 <template #title>
                     <AppLogo size="md" show-text />
                 </template>
@@ -419,17 +419,24 @@ const householdHighlights = [
                                     <span class="text-xs text-muted truncate">Silver finish, USB-C</span>
                                 </div>
                                 <div class="pt-2 border-t border-default flex items-center gap-2">
-                                    <div
-                                        class="flex-1 rounded-lg bg-primary/10 text-primary text-xs font-semibold py-2 px-3 text-center inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        <span>View in Store</span>
-                                        <UIcon name="i-lucide-external-link" class="size-3.5" />
-                                    </div>
-                                    <div
-                                        class="rounded-lg border border-default text-muted p-2 inline-flex items-center justify-center"
-                                    >
-                                        <UIcon name="i-lucide-info" class="size-3.5" />
-                                    </div>
+                                    <UButton
+                                        color="primary"
+                                        variant="soft"
+                                        size="md"
+                                        class="flex-1 justify-center pointer-events-none"
+                                        trailing-icon="i-lucide-external-link"
+                                        label="View in Store"
+                                        tabindex="-1"
+                                    />
+                                    <UButton
+                                        color="neutral"
+                                        variant="outline"
+                                        size="md"
+                                        icon="i-lucide-info"
+                                        class="pointer-events-none"
+                                        aria-hidden="true"
+                                        tabindex="-1"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -452,7 +459,7 @@ const householdHighlights = [
                             :title="item.title"
                             :description="item.description"
                             :icon="item.icon"
-                            variant="subtle"
+                            variant="outline"
                         />
                     </div>
                 </UPageSection>
@@ -467,7 +474,7 @@ const householdHighlights = [
                 </UPageSection>
             </UMain>
 
-            <UFooter>
+            <UFooter :ui="{ root: 'bg-default border-t border-default' }">
                 <template #left>
                     <div class="flex items-center gap-2.5 text-sm text-muted">
                         <AppLogo size="sm" />

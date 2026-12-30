@@ -69,7 +69,7 @@ const requiredSummary = (item: PublicWishlistItem): string =>
     <UApp>
         <Head :title="`${props.ownerName}'s Wishlist`" />
 
-        <div class="min-h-screen bg-default flex flex-col">
+        <div class="min-h-screen bg-elevated/40 flex flex-col">
             <header class="border-b border-default bg-default/80 backdrop-blur sticky top-0 z-20">
                 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
                     <a href="/" class="inline-flex items-center gap-2 focus:outline-none">
@@ -260,7 +260,7 @@ const requiredSummary = (item: PublicWishlistItem): string =>
                 </div>
             </main>
 
-            <footer class="border-t border-default py-6 px-4">
+            <footer class="border-t border-default bg-default py-6 px-4">
                 <div class="max-w-6xl mx-auto flex items-center justify-center gap-2 text-xs text-muted">
                     <AppLogo size="sm" />
                     <span>Powered by Wishflow</span>

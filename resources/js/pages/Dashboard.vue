@@ -154,7 +154,7 @@ const currencyTabs = computed(() => [
             <StatCard
                 label="Monthly Surplus"
                 :value="fmt(simMonthlySurplusMinor)"
-                :subtitle="`+${fmt(props.summary.monthly_income_minor)} / -${fmt(props.summary.monthly_expenses_minor)}`"
+                :subtitle="`+${fmt(props.summary.monthly_income_minor)} · −${fmt(props.summary.monthly_expenses_minor)}`"
                 icon="i-lucide-trending-up"
                 :tone="simMonthlySurplusMinor < 0 ? 'error' : 'success'"
                 :value-class="simMonthlySurplusMinor < 0 ? 'text-error' : 'text-highlighted'"

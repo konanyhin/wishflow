@@ -11,7 +11,7 @@ const props = defineProps<{
 <template>
     <UApp>
         <Head :title="props.title" />
-        <main class="min-h-screen flex items-center justify-center p-4 bg-muted/20">
+        <main class="min-h-screen flex items-center justify-center p-4 bg-elevated/40">
             <div class="w-full max-w-md space-y-6">
                 <div class="text-center space-y-2">
                     <div class="flex justify-center">

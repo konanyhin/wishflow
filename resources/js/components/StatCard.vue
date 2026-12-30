@@ -35,25 +35,25 @@ const iconWrapperClass = computed(() => {
 
 <template>
     <UCard class="h-full">
-        <div class="flex items-start justify-between gap-2.5">
-            <div class="min-w-0 flex-1">
+        <div class="flex flex-col h-full">
+            <div class="flex items-center justify-between gap-2">
                 <p class="text-sm font-medium text-muted truncate">{{ props.label }}</p>
-                <p
-                    class="mt-2 text-2xl md:text-xl lg:text-2xl xl:text-3xl font-semibold tracking-tight tabular-nums leading-tight truncate"
-                    :class="props.valueClass ?? 'text-highlighted'"
+                <div
+                    class="size-8 sm:size-9 rounded-lg flex items-center justify-center shrink-0"
+                    :class="iconWrapperClass"
                 >
-                    {{ props.value }}
-                </p>
-                <p v-if="props.subtitle" class="mt-1.5 text-sm text-muted leading-snug">
-                    {{ props.subtitle }}
-                </p>
+                    <UIcon :name="props.icon" class="size-4 sm:size-4.5" />
+                </div>
             </div>
-            <div
-                class="size-9 sm:size-10 rounded-xl flex items-center justify-center shrink-0"
-                :class="iconWrapperClass"
+            <p
+                class="mt-2 text-xl sm:text-2xl font-semibold tracking-tight tabular-nums leading-tight"
+                :class="props.valueClass ?? 'text-highlighted'"
             >
-                <UIcon :name="props.icon" class="size-4 sm:size-5" />
-            </div>
+                {{ props.value }}
+            </p>
+            <p v-if="props.subtitle" class="mt-1.5 text-xs sm:text-sm text-muted leading-snug">
+                {{ props.subtitle }}
+            </p>
         </div>
     </UCard>
 </template>
