@@ -133,12 +133,12 @@ function logout() {
                                 {{ auth.user?.email }}
                             </p>
                         </div>
-                        <div class="flex items-center gap-1 shrink-0">
+                        <div class="flex items-center gap-2 shrink-0">
                             <UTooltip text="Toggle color mode">
                                 <UButton
                                     color="neutral"
                                     variant="ghost"
-                                    size="sm"
+                                    size="md"
                                     :icon="colorMode === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
                                     aria-label="Toggle theme"
                                     @click="toggleTheme"
@@ -148,7 +148,7 @@ function logout() {
                                 <UButton
                                     color="neutral"
                                     variant="ghost"
-                                    size="sm"
+                                    size="md"
                                     icon="i-lucide-log-out"
                                     aria-label="Sign out"
                                     @click="logout"
@@ -174,9 +174,9 @@ function logout() {
                 </template>
 
                 <template #body>
-                    <div class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
+                    <main class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
                         <slot />
-                    </div>
+                    </main>
                 </template>
             </UDashboardPanel>
         </UDashboardGroup>

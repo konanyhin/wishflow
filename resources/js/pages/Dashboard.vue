@@ -300,12 +300,30 @@ const currencyTabs = computed(() => [
         <UModal v-model:open="debtModalOpen" title="Update Debt / Credit">
             <template #body>
                 <form class="space-y-4" @submit.prevent="saveDebt">
-                    <UFormField :label="`Amount (${props.summary.base_currency})`" name="debt_minor">
-                        <UInput v-model="debtInput" type="number" step="0.01" min="0" size="lg" class="w-full" />
+                    <UFormField
+                        :label="`Amount (${props.summary.base_currency})`"
+                        description="Enter a positive amount for debt owed. It is added to your goal total when 'Include debt / credit' is enabled."
+                        name="debt_minor"
+                    >
+                        <UInput
+                            v-model="debtInput"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            size="md"
+                            placeholder="0.00"
+                            class="w-full"
+                        />
                     </UFormField>
                     <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" label="Cancel" @click="debtModalOpen = false" />
-                        <UButton type="submit" color="primary" :loading="debtForm.processing" label="Save" />
+                        <UButton
+                            variant="ghost"
+                            color="neutral"
+                            size="md"
+                            label="Cancel"
+                            @click="debtModalOpen = false"
+                        />
+                        <UButton type="submit" color="primary" size="md" :loading="debtForm.processing" label="Save" />
                     </div>
                 </form>
             </template>

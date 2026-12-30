@@ -125,7 +125,7 @@ function accountMenuItems(acc: SavingsAccount): DropdownMenuItem[][] {
         [
             {
                 label: 'Deposit / Withdraw',
-                icon: 'i-lucide-plus-minus',
+                icon: 'i-lucide-arrow-left-right',
                 onSelect: () => openAdjust(acc),
             },
             {
@@ -227,7 +227,7 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                             variant="soft"
                             color="primary"
                             block
-                            icon="i-lucide-plus-minus"
+                            icon="i-lucide-arrow-left-right"
                             label="Deposit / Withdraw"
                             @click="openAdjust(acc)"
                         />
@@ -300,13 +300,20 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                             type="number"
                             step="0.01"
                             min="0"
-                            size="lg"
+                            size="md"
                             placeholder="100.00"
                             class="w-full"
                             autofocus
                         />
                     </UFormField>
                     <div class="flex justify-end gap-2">
+                        <UButton
+                            variant="ghost"
+                            color="neutral"
+                            size="md"
+                            label="Cancel"
+                            @click="adjustModalOpen = false"
+                        />
                         <UButton
                             color="error"
                             variant="soft"

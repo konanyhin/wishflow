@@ -976,9 +976,10 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         <UButton
                             :color="
                                 purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
-                                    ? 'warning'
+                                    ? 'error'
                                     : 'success'
                             "
+                            size="md"
                             icon="i-lucide-check"
                             :label="
                                 purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0

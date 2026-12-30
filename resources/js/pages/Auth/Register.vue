@@ -47,39 +47,47 @@ function submit() {
                 name="household_name"
                 :error="form.errors.household_name"
             >
-                <UInput v-model="form.household_name" placeholder="Our Household" class="w-full" required />
+                <UInput v-model="form.household_name" size="lg" placeholder="Our Household" class="w-full" required />
             </UFormField>
 
             <UFormField v-else label="Invite Code" name="invite_code" :error="form.errors.invite_code">
-                <UInput v-model="form.invite_code" placeholder="Paste invite code" class="w-full" required />
+                <UInput v-model="form.invite_code" size="lg" placeholder="Paste invite code" class="w-full" required />
             </UFormField>
 
             <UFormField label="Your Name" name="name" :error="form.errors.name">
-                <UInput v-model="form.name" placeholder="Alex" class="w-full" required />
+                <UInput v-model="form.name" size="lg" placeholder="Alex" class="w-full" required />
             </UFormField>
 
             <UFormField label="Email" name="email" :error="form.errors.email">
-                <UInput v-model="form.email" type="email" placeholder="you@example.com" class="w-full" required />
+                <UInput
+                    v-model="form.email"
+                    type="email"
+                    size="lg"
+                    placeholder="you@example.com"
+                    class="w-full"
+                    required
+                />
             </UFormField>
 
             <UFormField label="Password" name="password" :error="form.errors.password">
                 <UInput
                     v-model="form.password"
                     type="password"
+                    size="lg"
                     placeholder="At least 8 characters"
                     class="w-full"
                     required
                 />
             </UFormField>
 
-            <UButton type="submit" color="primary" block :loading="form.processing">
+            <UButton type="submit" color="primary" size="lg" block :loading="form.processing">
                 {{ props.isFirstRun ? 'Create household & sign in' : 'Join household' }}
             </UButton>
         </form>
 
-        <div class="mt-4 text-center text-xs text-muted">
+        <div class="mt-5 text-center text-sm text-muted">
             Already have an account?
-            <Link href="/login" class="text-primary font-medium hover:underline">Sign in</Link>
+            <Link href="/login" class="text-primary font-medium hover:underline inline-block py-1 px-1">Sign in</Link>
         </div>
     </AuthLayout>
 </template>

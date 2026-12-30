@@ -63,9 +63,14 @@ const props = defineProps<{
                                     </UBadge>
                                 </div>
 
-                                <p class="text-lg font-semibold text-primary tabular-nums">
-                                    {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
-                                </p>
+                                <div class="flex items-baseline gap-2 flex-wrap">
+                                    <p class="text-lg font-semibold text-primary tabular-nums">
+                                        {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
+                                    </p>
+                                    <span v-if="item.quantity > 1" class="text-xs text-muted tabular-nums">
+                                        ({{ formatMinor(item.unit_price_minor, item.currency) }} each)
+                                    </span>
+                                </div>
 
                                 <div v-if="item.required_items?.length" class="pt-1 flex flex-wrap gap-1.5">
                                     <span

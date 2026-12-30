@@ -125,7 +125,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                 v-if="props.showProgress"
                 :model-value="Math.min(100, props.item.pct_of_income)"
                 size="sm"
-                color="neutral"
+                color="primary"
             />
         </div>
     </UContextMenu>

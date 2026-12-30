@@ -20,16 +20,17 @@ function submit() {
                 <UInput
                     v-model="form.code"
                     type="text"
+                    size="lg"
                     inputmode="numeric"
                     autocomplete="one-time-code"
                     placeholder="000000"
-                    class="w-full"
+                    class="w-full font-mono"
                     required
                     autofocus
                 />
             </UFormField>
 
-            <UButton type="submit" color="primary" block :loading="form.processing"> Verify </UButton>
+            <UButton type="submit" color="primary" size="lg" block :loading="form.processing"> Verify </UButton>
         </form>
     </AuthLayout>
 </template>

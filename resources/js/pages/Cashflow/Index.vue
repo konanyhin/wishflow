@@ -146,7 +146,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
         </template>
 
         <!-- Summary Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <StatCard
                 label="Monthly Income"
                 :value="formatMinor(props.totalIncomeMinor, baseCurrency)"
@@ -284,7 +284,11 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                         <UInput
                             v-model="form.name"
                             size="md"
-                            placeholder="e.g. Salary, Rent, Internet"
+                            :placeholder="
+                                form.kind === 'income'
+                                    ? 'e.g. Salary, Freelance, Bonus'
+                                    : 'e.g. Rent, Internet, Spotify'
+                            "
                             class="w-full"
                             required
                         />
@@ -298,6 +302,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                                 step="0.01"
                                 min="0"
                                 size="md"
+                                placeholder="0.00"
                                 class="w-full"
                                 required
                             />
@@ -314,7 +319,11 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                         <UInput
                             v-model="form.category"
                             size="md"
-                            placeholder="Housing, Subscriptions, Utilities..."
+                            :placeholder="
+                                form.kind === 'income'
+                                    ? 'e.g. Salary, Freelance, Dividends...'
+                                    : 'e.g. Housing, Subscriptions, Utilities...'
+                            "
                             class="w-full"
                         />
                     </UFormField>
