@@ -336,8 +336,30 @@ const householdHighlights = [
                     headline="Features"
                     title="Everything your household needs to plan ahead"
                     description="Replace fragile spreadsheets with a fast, collaborative workspace built for everyday family financial planning."
-                    :features="coreFeatures"
-                />
+                >
+                    <UPageGrid>
+                        <UPageFeature
+                            v-for="feature in coreFeatures"
+                            :key="feature.title"
+                            :title="feature.title"
+                            :icon="feature.icon"
+                        >
+                            <template #description>
+                                <template v-if="feature.title === 'Shareable Public Gift Lists'">
+                                    Toggle individual wishes public to publish a clean, sortable
+                                    <code
+                                        class="font-mono text-[0.85em] px-1.5 py-0.5 rounded-md bg-elevated ring ring-inset ring-accented text-highlighted"
+                                        >/u/username</code
+                                    >
+                                    gift registry for friends and family.
+                                </template>
+                                <template v-else>
+                                    {{ feature.description }}
+                                </template>
+                            </template>
+                        </UPageFeature>
+                    </UPageGrid>
+                </UPageSection>
 
                 <UPageSection
                     id="workflow"

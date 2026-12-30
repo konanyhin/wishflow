@@ -95,7 +95,10 @@ const requiredSummary = (item: PublicWishlistItem): string =>
                         </h1>
                         <p class="text-sm text-muted">
                             Gift ideas curated by {{ props.ownerName }} ·
-                            <span class="font-mono">/u/{{ props.username }}</span>
+                            <code
+                                class="font-mono text-[0.85em] px-1.5 py-0.5 rounded-md bg-elevated ring ring-inset ring-accented text-highlighted"
+                                >/u/{{ props.username }}</code
+                            >
                         </p>
                     </div>
 
