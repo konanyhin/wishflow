@@ -108,11 +108,25 @@ export default defineConfig(({ isSsrBuild }) => ({
                     slots: {
                         base: 'rounded-lg',
                     },
+                    variants: {
+                        size: {
+                            md: { base: 'px-3 py-2 text-base/5 gap-2', leading: 'ps-3', trailing: 'pe-3' },
+                            lg: { base: 'px-3.5 py-2.5 text-base/5 gap-2', leading: 'ps-3.5', trailing: 'pe-3.5' },
+                            xl: { base: 'px-4 py-2.5 text-base gap-2', leading: 'ps-4', trailing: 'pe-4' },
+                        },
+                    },
                 },
                 select: {
                     slots: {
                         base: 'rounded-lg',
                         content: 'rounded-xl',
+                    },
+                    variants: {
+                        size: {
+                            md: { base: 'px-3 py-2 text-base/5 gap-2', leading: 'ps-3', trailing: 'pe-3' },
+                            lg: { base: 'px-3.5 py-2.5 text-base/5 gap-2', leading: 'ps-3.5', trailing: 'pe-3.5' },
+                            xl: { base: 'px-4 py-2.5 text-base gap-2', leading: 'ps-4', trailing: 'pe-4' },
+                        },
                     },
                 },
                 selectMenu: {
@@ -120,10 +134,24 @@ export default defineConfig(({ isSsrBuild }) => ({
                         base: 'rounded-lg',
                         content: 'rounded-xl',
                     },
+                    variants: {
+                        size: {
+                            md: { base: 'px-3 py-2 text-base/5 gap-2', leading: 'ps-3', trailing: 'pe-3' },
+                            lg: { base: 'px-3.5 py-2.5 text-base/5 gap-2', leading: 'ps-3.5', trailing: 'pe-3.5' },
+                            xl: { base: 'px-4 py-2.5 text-base gap-2', leading: 'ps-4', trailing: 'pe-4' },
+                        },
+                    },
                 },
                 textarea: {
                     slots: {
                         base: 'rounded-lg',
+                    },
+                    variants: {
+                        size: {
+                            md: { base: 'px-3 py-2 text-base/5 gap-2' },
+                            lg: { base: 'px-3.5 py-2.5 text-base/5 gap-2' },
+                            xl: { base: 'px-4 py-2.5 text-base gap-2' },
+                        },
                     },
                 },
                 modal: {

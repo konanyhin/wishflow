@@ -327,3 +327,81 @@ async fn wishlist_item_dependencies_and_public_display(app: Application) {
     public_after.assert_see("TV Wall Mount");
     public_after.assert_dont_see("LG OLED TV");
 }
+
+#[laravel::test]
+async fn owner_can_delete_extra_household_but_not_last_one(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Owner",
+            "email": "owner-del@example.com",
+            "password": "super-secret-password",
+            "household_name": "Primary Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let owner = User::first_where(User::email.eq("owner-del@example.com"))
+        .await
+        .unwrap()
+        .expect("owner should exist");
+
+    let primary = Household::first_where(Household::name.eq("Primary Home"))
+        .await
+        .unwrap()
+        .expect("primary household should exist");
+
+    // 1. Owner cannot delete their only household
+    app.delete(format!("/settings/households/{}", primary.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+    assert_eq!(Household::query().count().await.unwrap(), 1);
+
+    // 2. Invite a non-owner member to Primary Home
+    app.post("/register")
+        .json(json!({
+            "name": "Member",
+            "email": "member-del@example.com",
+            "password": "super-secret-password",
+            "invite_code": primary.invite_code
+        }))
+        .await
+        .assert_redirect();
+
+    let member = User::first_where(User::email.eq("member-del@example.com"))
+        .await
+        .unwrap()
+        .expect("member should exist");
+
+    // 3. Owner creates a second household
+    app.post("/settings/households")
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Vacation Fund",
+            "base_currency": "USD"
+        }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Household::query().count().await.unwrap(), 2);
+
+    let vacation = Household::first_where(Household::name.eq("Vacation Fund"))
+        .await
+        .unwrap()
+        .expect("second household should exist");
+
+    // 4. Non-owner member cannot delete Primary Home
+    app.delete(format!("/settings/households/{}", primary.id))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+
+    // 5. Owner CAN delete the extra household and keeps working on the remaining one
+    app.delete(format!("/settings/households/{}", vacation.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    assert_eq!(Household::query().count().await.unwrap(), 1);
+    app.get("/dashboard").acting_as(&owner).await.assert_ok();
+}

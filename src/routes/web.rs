@@ -60,6 +60,7 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/household/invite/regenerate", settings::regenerate_invite);
         route.post("/settings/households", settings::create_household);
         route.post("/settings/households/switch", settings::switch_household);
+        route.delete("/settings/households/{id}", settings::destroy_household);
         route.delete("/settings/members/{id}", settings::remove_member);
         route.post("/settings/rates", settings::upsert_rate);
         route.post("/settings/rates/refresh", settings::refresh_rates);
