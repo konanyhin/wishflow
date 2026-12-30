@@ -147,6 +147,51 @@ pub async fn switch_household(
     Ok(Redirect::back())
 }
 
+pub async fn destroy_household(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(household_id): Params<Uuid>,
+) -> laravel::Result<Redirect> {
+    let household = Household::find_or_fail(household_id).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    let memberships = HouseholdMember::query()
+        .filter(HouseholdMember::user_id.eq(user.id))
+        .order_by(HouseholdMember::created_at.asc())
+        .get()
+        .await?;
+
+    if memberships.len() <= 1 {
+        inertia::flash(
+            "toast",
+            json!({
+                "color": "error",
+                "title": "Cannot delete your only household",
+                "description": "You must keep at least one household."
+            }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    let next_household_id = memberships
+        .iter()
+        .find(|m| m.household_id != household.id)
+        .map(|m| m.household_id);
+
+    let deleted_name = household.name.clone();
+    household.delete().await?;
+
+    if let Some(next_id) = next_household_id {
+        session.put(SESSION_HOUSEHOLD_KEY, next_id.to_string());
+    }
+
+    inertia::flash(
+        "toast",
+        json!({ "color": "neutral", "title": format!("Deleted household \"{deleted_name}\"") }),
+    )?;
+    Ok(Redirect::back())
+}
+
 pub async fn remove_member(
     Authenticated(user): Authenticated<User>,
     session: Session,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES } from '@/lib/money';
 import type { ExchangeRate, SharedAuth } from '@/types';
@@ -16,6 +16,7 @@ const props = defineProps<{
 const page = usePage();
 const auth = computed(() => page.props.auth as SharedAuth);
 const household = computed(() => auth.value.currentHousehold);
+const canDeleteHousehold = computed(() => props.isOwner && auth.value.households.length > 1);
 
 const inviteUrl = computed(() => {
     const code = household.value?.invite_code ?? '';
@@ -48,8 +49,34 @@ const householdForm = useForm({
     secondary_currency: household.value?.secondary_currency ?? 'UAH',
 });
 
+watch(
+    household,
+    (h) => {
+        if (!h) return;
+        householdForm.name = h.name;
+        householdForm.base_currency = h.base_currency;
+        householdForm.display_currency = h.display_currency;
+        householdForm.secondary_currency = h.secondary_currency;
+    },
+    { immediate: false },
+);
+
 function saveHousehold() {
     householdForm.put('/settings/household');
+}
+
+const deleteHouseholdOpen = ref(false);
+const deletingHousehold = ref(false);
+
+function confirmDeleteHousehold() {
+    if (!household.value || !canDeleteHousehold.value) return;
+    deletingHousehold.value = true;
+    router.delete(`/settings/households/${household.value.id}`, {
+        onFinish: () => {
+            deletingHousehold.value = false;
+            deleteHouseholdOpen.value = false;
+        },
+    });
 }
 
 function regenerateInvite() {
@@ -256,14 +283,33 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                             />
                         </UFormField>
                     </div>
-                    <UButton
-                        v-if="props.isOwner"
-                        type="submit"
-                        color="primary"
-                        size="md"
-                        :loading="householdForm.processing"
-                        label="Save Household"
-                    />
+                    <div v-if="props.isOwner" class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <UButton
+                            type="submit"
+                            color="primary"
+                            size="md"
+                            :loading="householdForm.processing"
+                            label="Save Household"
+                        />
+                        <UTooltip
+                            :text="
+                                canDeleteHousehold
+                                    ? 'Permanently delete this household'
+                                    : 'You must keep at least one household'
+                            "
+                        >
+                            <UButton
+                                type="button"
+                                color="error"
+                                variant="soft"
+                                size="md"
+                                icon="i-lucide-trash-2"
+                                :disabled="!canDeleteHousehold"
+                                label="Delete Household"
+                                @click="deleteHouseholdOpen = true"
+                            />
+                        </UTooltip>
+                    </div>
                 </form>
             </UCard>
 
@@ -489,6 +535,40 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         />
                     </div>
                 </form>
+            </template>
+        </UModal>
+        <!-- Delete Household Confirmation Modal -->
+        <UModal v-model:open="deleteHouseholdOpen" title="Delete Household">
+            <template #body>
+                <div class="space-y-3 text-sm text-default">
+                    <p>
+                        Are you sure you want to permanently delete
+                        <strong class="text-highlighted">{{ household?.name }}</strong>?
+                    </p>
+                    <p class="text-muted">
+                        This removes all wishlist groups, items, recurring cash flows, savings accounts, exchange rates,
+                        and activity history in this household. This action cannot be undone.
+                    </p>
+                </div>
+            </template>
+            <template #footer>
+                <div class="flex justify-end gap-2 w-full">
+                    <UButton
+                        variant="ghost"
+                        color="neutral"
+                        size="md"
+                        label="Cancel"
+                        @click="deleteHouseholdOpen = false"
+                    />
+                    <UButton
+                        color="error"
+                        size="md"
+                        icon="i-lucide-trash-2"
+                        :loading="deletingHousehold"
+                        label="Delete Household"
+                        @click="confirmDeleteHousehold"
+                    />
+                </div>
             </template>
         </UModal>
     </AppLayout>

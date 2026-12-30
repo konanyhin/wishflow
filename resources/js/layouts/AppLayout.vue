@@ -3,7 +3,7 @@ import { router, usePage } from '@inertiajs/vue3';
 import type { NavigationMenuItem } from '@nuxt/ui';
 import { useColorMode } from '@vueuse/core';
 import { computed, watch } from 'vue';
-import AppLogo from '@/components/AppLogo.vue';
+import HouseholdMenu from '@/components/HouseholdMenu.vue';
 import type { SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -60,18 +60,6 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     { label: 'Settings', icon: 'i-lucide-settings', to: '/settings', active: page.url.startsWith('/settings') },
 ]);
 
-const householdMenuItems = computed(() => [
-    auth.value.households.map((h) => ({
-        label: h.name,
-        icon: h.id === auth.value.currentHousehold?.id ? 'i-lucide-check' : 'i-lucide-home',
-        onSelect: () => {
-            if (h.id !== auth.value.currentHousehold?.id) {
-                router.post('/settings/households/switch', { household_id: h.id });
-            }
-        },
-    })),
-]);
-
 function toggleTheme() {
     colorMode.value = colorMode.value === 'dark' ? 'light' : 'dark';
 }
@@ -84,33 +72,19 @@ function logout() {
 <template>
     <UApp>
         <UDashboardGroup>
-            <UDashboardSidebar collapsible resizable :default-size="18" class="bg-elevated/40 lg:min-w-60">
+            <UDashboardSidebar
+                collapsible
+                resizable
+                :default-size="16"
+                :min-size="14"
+                :max-size="22"
+                class="bg-elevated/40"
+            >
                 <template #header="{ collapsed }">
-                    <div class="flex items-center gap-3 px-1 w-full">
-                        <AppLogo size="md" />
-                        <div v-if="!collapsed" class="min-w-0 flex-1">
-                            <p class="font-semibold text-base text-highlighted leading-tight truncate">Wishflow</p>
-                            <p class="text-sm text-muted leading-tight truncate mt-0.5">
-                                {{ auth.currentHousehold?.name ?? 'Household' }}
-                            </p>
-                        </div>
-                    </div>
+                    <HouseholdMenu :collapsed="collapsed" />
                 </template>
 
                 <template #default="{ collapsed }">
-                    <div v-if="!collapsed && auth.households.length > 1" class="px-1 mb-3">
-                        <UDropdownMenu :items="householdMenuItems" class="w-full">
-                            <UButton
-                                color="neutral"
-                                variant="outline"
-                                size="md"
-                                block
-                                trailing-icon="i-lucide-chevrons-up-down"
-                                :label="auth.currentHousehold?.name ?? 'Select household'"
-                            />
-                        </UDropdownMenu>
-                    </div>
-
                     <UNavigationMenu
                         :collapsed="collapsed"
                         :items="navItems"
@@ -124,7 +98,10 @@ function logout() {
                 </template>
 
                 <template #footer="{ collapsed }">
-                    <div class="flex items-center justify-between gap-2 w-full py-1">
+                    <div
+                        class="flex w-full py-1"
+                        :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center justify-between gap-2'"
+                    >
                         <div v-if="!collapsed" class="min-w-0">
                             <p class="text-sm font-semibold text-highlighted leading-tight truncate">
                                 {{ auth.user?.name }}
@@ -133,7 +110,10 @@ function logout() {
                                 {{ auth.user?.email }}
                             </p>
                         </div>
-                        <div class="flex items-center gap-2 shrink-0">
+                        <div
+                            class="flex shrink-0"
+                            :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center gap-1'"
+                        >
                             <UTooltip text="Toggle color mode">
                                 <UButton
                                     color="neutral"
