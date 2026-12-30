@@ -159,9 +159,12 @@ function logout() {
                 </template>
             </UDashboardSidebar>
 
-            <UDashboardPanel>
+            <UDashboardPanel :ui="{ body: 'bg-elevated/40' }">
                 <template #header>
-                    <UDashboardNavbar :title="props.title" :ui="{ title: 'text-base sm:text-lg font-semibold' }">
+                    <UDashboardNavbar
+                        :title="props.title"
+                        :ui="{ root: 'bg-default', title: 'text-base sm:text-lg font-semibold' }"
+                    >
                         <template #leading>
                             <UDashboardSidebarCollapse />
                         </template>

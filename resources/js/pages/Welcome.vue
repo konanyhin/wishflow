@@ -201,8 +201,8 @@ const householdHighlights = [
     <UApp>
         <Head title="Wishflow — Household Finance & Waterfall Wishlists" />
 
-        <div class="min-h-screen bg-default flex flex-col">
-            <UHeader title="Wishflow">
+        <div class="min-h-screen bg-elevated/40 flex flex-col">
+            <UHeader title="Wishflow" :ui="{ root: 'bg-default/80 backdrop-blur' }">
                 <template #title>
                     <AppLogo size="md" show-text />
                 </template>
@@ -251,7 +251,7 @@ const householdHighlights = [
                 >
                     <template #headline>
                         <UBadge color="primary" variant="subtle" size="md" icon="i-lucide-sparkles">
-                            Self-Hosted · Household Finance &amp; Wishlists
+                            Open Source · Self-Hosted Household Finance
                         </UBadge>
                     </template>
 
@@ -336,8 +336,30 @@ const householdHighlights = [
                     headline="Features"
                     title="Everything your household needs to plan ahead"
                     description="Replace fragile spreadsheets with a fast, collaborative workspace built for everyday family financial planning."
-                    :features="coreFeatures"
-                />
+                >
+                    <UPageGrid>
+                        <UPageFeature
+                            v-for="feature in coreFeatures"
+                            :key="feature.title"
+                            :title="feature.title"
+                            :icon="feature.icon"
+                        >
+                            <template #description>
+                                <template v-if="feature.title === 'Shareable Public Gift Lists'">
+                                    Toggle individual wishes public to publish a clean, sortable
+                                    <code
+                                        class="font-mono text-[0.85em] px-1.5 py-0.5 rounded-md bg-elevated ring ring-inset ring-accented text-highlighted"
+                                        >/u/username</code
+                                    >
+                                    gift registry for friends and family.
+                                </template>
+                                <template v-else>
+                                    {{ feature.description }}
+                                </template>
+                            </template>
+                        </UPageFeature>
+                    </UPageGrid>
+                </UPageSection>
 
                 <UPageSection
                     id="workflow"
@@ -353,7 +375,6 @@ const householdHighlights = [
                                 <span class="text-xs font-semibold uppercase tracking-wide text-muted">
                                     Private Wishlist Row
                                 </span>
-                                <UBadge color="neutral" variant="subtle" size="xs">Uniform 52px rows</UBadge>
                             </div>
                             <div
                                 class="rounded-xl bg-default border border-default px-3.5 py-2.5 flex items-center justify-between gap-3"
@@ -419,17 +440,24 @@ const householdHighlights = [
                                     <span class="text-xs text-muted truncate">Silver finish, USB-C</span>
                                 </div>
                                 <div class="pt-2 border-t border-default flex items-center gap-2">
-                                    <div
-                                        class="flex-1 rounded-lg bg-primary/10 text-primary text-xs font-semibold py-2 px-3 text-center inline-flex items-center justify-center gap-1.5"
-                                    >
-                                        <span>View in Store</span>
-                                        <UIcon name="i-lucide-external-link" class="size-3.5" />
-                                    </div>
-                                    <div
-                                        class="rounded-lg border border-default text-muted p-2 inline-flex items-center justify-center"
-                                    >
-                                        <UIcon name="i-lucide-info" class="size-3.5" />
-                                    </div>
+                                    <UButton
+                                        color="primary"
+                                        variant="soft"
+                                        size="md"
+                                        class="flex-1 justify-center pointer-events-none"
+                                        trailing-icon="i-lucide-external-link"
+                                        label="View in Store"
+                                        tabindex="-1"
+                                    />
+                                    <UButton
+                                        color="neutral"
+                                        variant="outline"
+                                        size="md"
+                                        icon="i-lucide-info"
+                                        class="pointer-events-none"
+                                        aria-hidden="true"
+                                        tabindex="-1"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -438,9 +466,9 @@ const householdHighlights = [
 
                 <UPageSection
                     id="self-hosting"
-                    headline="Built for Self-Hosting"
+                    headline="Open Source & Self-Hosted"
                     title="Private, fast, and made for real households"
-                    description="Keep your family finances under your own roof without subscriptions, ads, or bloated setup."
+                    description="Free, open-source software you can inspect, self-host, and own — keeping your family finances under your own roof without subscriptions or ads."
                     orientation="horizontal"
                     reverse
                     :features="selfHostFeatures"
@@ -452,7 +480,7 @@ const householdHighlights = [
                             :title="item.title"
                             :description="item.description"
                             :icon="item.icon"
-                            variant="subtle"
+                            variant="outline"
                         />
                     </div>
                 </UPageSection>
@@ -460,18 +488,29 @@ const householdHighlights = [
                 <UPageSection>
                     <UPageCTA
                         title="Plan together, buy with confidence."
-                        description="Sign in to your household workspace or join your family with an invite link."
+                        description="Open-source and self-hosted. Sign in to your household workspace, join with an invite link, or explore the code on GitHub."
                         variant="subtle"
-                        :links="ctaLinks"
+                        :links="[
+                            ...ctaLinks,
+                            {
+                                label: 'View on GitHub',
+                                to: 'https://github.com/konanyhin/wishflow',
+                                target: '_blank',
+                                size: 'lg',
+                                color: 'neutral',
+                                variant: 'ghost',
+                                icon: 'i-lucide-github',
+                            },
+                        ]"
                     />
                 </UPageSection>
             </UMain>
 
-            <UFooter>
+            <UFooter :ui="{ root: 'bg-default border-t border-default' }">
                 <template #left>
                     <div class="flex items-center gap-2.5 text-sm text-muted">
                         <AppLogo size="sm" />
-                        <span>Wishflow · Household Finance &amp; Waterfall Wishlists</span>
+                        <span>Wishflow · Open-Source Household Finance &amp; Wishlists</span>
                     </div>
                 </template>
 

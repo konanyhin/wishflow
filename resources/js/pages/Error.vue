@@ -33,7 +33,7 @@ const pageDescription = computed(
 <template>
     <UApp>
         <Head :title="pageTitle" />
-        <main class="min-h-screen flex items-center justify-center p-6 bg-default">
+        <main class="min-h-screen flex items-center justify-center p-6 bg-elevated/40">
             <UCard class="max-w-md w-full text-center">
                 <div class="flex justify-center mb-4">
                     <AppLogo size="lg" />

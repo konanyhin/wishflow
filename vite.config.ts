@@ -47,6 +47,94 @@ export default defineConfig(({ isSsrBuild }) => ({
                     primary: 'emerald',
                     neutral: 'zinc',
                 },
+                card: {
+                    slots: {
+                        root: 'rounded-xl overflow-hidden',
+                    },
+                    variants: {
+                        variant: {
+                            outline: {
+                                root: 'bg-default ring ring-default divide-y divide-default shadow-xs',
+                            },
+                            subtle: {
+                                root: 'bg-default ring ring-default divide-y divide-default shadow-xs',
+                            },
+                        },
+                    },
+                },
+                pageCard: {
+                    slots: {
+                        root: 'relative flex rounded-xl',
+                    },
+                    variants: {
+                        variant: {
+                            outline: {
+                                root: 'bg-default ring ring-default shadow-xs',
+                                description: 'text-muted',
+                            },
+                            subtle: {
+                                root: 'bg-default ring ring-default shadow-xs',
+                                description: 'text-muted',
+                            },
+                        },
+                    },
+                },
+                pageCTA: {
+                    slots: {
+                        root: 'relative isolate rounded-2xl overflow-hidden',
+                    },
+                    variants: {
+                        variant: {
+                            subtle: {
+                                root: 'bg-default ring ring-default shadow-xs',
+                                description: 'text-muted',
+                            },
+                        },
+                    },
+                },
+                button: {
+                    slots: {
+                        base: 'rounded-lg font-semibold',
+                    },
+                    variants: {
+                        size: {
+                            md: { base: 'px-3 py-2 text-sm gap-2' },
+                            lg: { base: 'px-3.5 py-2.5 text-sm gap-2' },
+                            xl: { base: 'px-4 py-2.5 text-base gap-2' },
+                        },
+                    },
+                },
+                input: {
+                    slots: {
+                        base: 'rounded-lg',
+                    },
+                },
+                select: {
+                    slots: {
+                        base: 'rounded-lg',
+                        content: 'rounded-xl',
+                    },
+                },
+                selectMenu: {
+                    slots: {
+                        base: 'rounded-lg',
+                        content: 'rounded-xl',
+                    },
+                },
+                textarea: {
+                    slots: {
+                        base: 'rounded-lg',
+                    },
+                },
+                modal: {
+                    variants: {
+                        fullscreen: {
+                            false: {
+                                content: 'w-[calc(100vw-2rem)] max-w-lg rounded-xl shadow-lg ring ring-default',
+                            },
+                        },
+                    },
+                },
             },
         }),
         tailwindcss(),
