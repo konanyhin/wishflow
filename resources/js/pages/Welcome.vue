@@ -353,7 +353,6 @@ const householdHighlights = [
                                 <span class="text-xs font-semibold uppercase tracking-wide text-muted">
                                     Private Wishlist Row
                                 </span>
-                                <UBadge color="neutral" variant="subtle" size="xs">Uniform 52px rows</UBadge>
                             </div>
                             <div
                                 class="rounded-xl bg-default border border-default px-3.5 py-2.5 flex items-center justify-between gap-3"
