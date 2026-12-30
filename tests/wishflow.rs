@@ -3,8 +3,9 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 #[laravel::test]
-async fn guests_are_redirected_to_login(app: Application) {
-    app.get("/").await.assert_redirect();
+async fn guests_see_landing_and_are_redirected_from_dashboard(app: Application) {
+    app.get("/").await.assert_ok();
+    app.get("/dashboard").await.assert_redirect();
     app.get("/login").await.assert_ok();
     app.get("/register").await.assert_ok();
 }
@@ -69,8 +70,9 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
         .unwrap()
         .expect("user should exist");
 
-    // All core pages render cleanly
-    app.get("/").acting_as(&user).await.assert_ok();
+    // Authenticated users visiting / redirect to /dashboard; all core pages render cleanly
+    app.get("/").acting_as(&user).await.assert_redirect();
+    app.get("/dashboard").acting_as(&user).await.assert_ok();
     app.get("/wishlist").acting_as(&user).await.assert_ok();
     app.get("/cashflow").acting_as(&user).await.assert_ok();
     app.get("/savings").acting_as(&user).await.assert_ok();
@@ -118,7 +120,7 @@ async fn authenticated_household_pages_and_crud_work(app: Application) {
         .assert_redirect();
 
     // Dashboard renders cleanly with populated waterfall
-    app.get("/").acting_as(&user).await.assert_ok();
+    app.get("/dashboard").acting_as(&user).await.assert_ok();
 }
 
 #[laravel::test]

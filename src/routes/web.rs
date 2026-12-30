@@ -1,11 +1,12 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, cashflow, dashboard, savings, settings, wishlist};
+use crate::http::handlers::{auth, cashflow, dashboard, savings, settings, welcome, wishlist};
 
 pub fn routes(route: &mut Router) {
-    // Guest-only auth routes
+    // Guest-only routes
     route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/", welcome::index);
         route.get("/login", auth::show_login);
         route.post("/login", auth::login);
         route.get("/register", auth::show_register);
@@ -22,7 +23,7 @@ pub fn routes(route: &mut Router) {
         route.post("/logout", auth::logout);
 
         // Dashboard
-        route.get("/", dashboard::index);
+        route.get("/dashboard", dashboard::index);
         route.patch("/household/debt", dashboard::update_debt);
 
         // Wishlist groups & items
