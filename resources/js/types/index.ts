@@ -130,6 +130,7 @@ export interface PublicWishlistItem {
     name: string;
     quantity: number;
     unit_price_minor: number;
+    total_base_minor: number;
     currency: string;
     url: string | null;
     image_url: string | null;

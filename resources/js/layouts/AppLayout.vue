@@ -48,7 +48,7 @@ watch(
 );
 
 const navItems = computed<NavigationMenuItem[]>(() => [
-    { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/', active: page.url === '/' },
+    { label: 'Dashboard', icon: 'i-lucide-layout-dashboard', to: '/dashboard', active: page.url === '/dashboard' },
     { label: 'Wishlist', icon: 'i-lucide-sparkles', to: '/wishlist', active: page.url.startsWith('/wishlist') },
     {
         label: 'Cash Flow',

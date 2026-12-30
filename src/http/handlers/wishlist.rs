@@ -10,8 +10,8 @@ use laravel::time::civil::Date;
 use serde_json::json;
 
 use crate::models::{
-    ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency, WishlistPriority,
-    WishlistStatus,
+    ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
+    WishlistPriority, WishlistStatus,
 };
 use crate::services::finance::{build_rate_map, convert_minor, record_activity};
 use crate::services::household::resolve_current_household;
@@ -596,7 +596,20 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
         }
     }
 
-    let public_items: Vec<serde_json::Value> = items
+    let mut household_rates = HashMap::new();
+    for hid in &household_ids {
+        let base_currency = Household::find(*hid)
+            .await?
+            .map(|h| h.base_currency)
+            .unwrap_or_else(|| "PLN".to_string());
+        let rates = ExchangeRate::query()
+            .filter(ExchangeRate::household_id.eq(*hid))
+            .get()
+            .await?;
+        household_rates.insert(*hid, (base_currency, build_rate_map(&rates)));
+    }
+
+    let mut sortable_items: Vec<(i64, String, serde_json::Value)> = items
         .iter()
         .map(|i| {
             let required_items: Vec<serde_json::Value> = deps_by_item
@@ -614,19 +627,31 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
                 })
                 .collect();
 
-            json!({
+            let line_minor = i.unit_price_minor.saturating_mul(i64::from(i.quantity.max(1)));
+            let total_base_minor = household_rates
+                .get(&i.household_id)
+                .map(|(base, rate_map)| convert_minor(line_minor, &i.currency, base, rate_map))
+                .unwrap_or(line_minor);
+
+            let dto = json!({
                 "id": i.id,
                 "name": i.name,
                 "quantity": i.quantity,
                 "unit_price_minor": i.unit_price_minor,
+                "total_base_minor": total_base_minor,
                 "currency": i.currency,
                 "url": i.url,
                 "image_url": i.image_url,
                 "notes": i.notes,
                 "required_items": required_items,
-            })
+            });
+
+            (total_base_minor, i.name.to_lowercase(), dto)
         })
         .collect();
+
+    sortable_items.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let public_items: Vec<serde_json::Value> = sortable_items.into_iter().map(|(_, _, dto)| dto).collect();
 
     Ok(inertia::render(
         "Wishlist/Public",
