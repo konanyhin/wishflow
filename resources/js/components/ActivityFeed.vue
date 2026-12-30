@@ -49,7 +49,7 @@ function exactTime(iso: string): string {
         description="Updates made by household members will appear here."
     />
 
-    <ul v-else class="divide-y divide-default max-h-[34rem] overflow-y-auto pr-1">
+    <ul v-else class="divide-y divide-default">
         <li v-for="entry in props.entries" :key="entry.id" class="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
             <div
                 class="size-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5"

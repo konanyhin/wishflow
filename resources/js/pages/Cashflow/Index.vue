@@ -274,11 +274,12 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
         <!-- Add/Edit Slideover -->
         <USlideover
             v-model:open="modalOpen"
+            inset
             :title="editingId ? 'Edit Cash Flow Entry' : form.kind === 'income' ? 'Add Income' : 'Add Expense'"
             description="Recurring entries are normalized to monthly equivalents for your surplus calculation."
         >
             <template #body>
-                <form class="space-y-5" @submit.prevent="save">
+                <form id="cashflow-form" class="space-y-5" @submit.prevent="save">
                     <UFormField label="Name" name="name" :error="form.errors.name">
                         <UInput
                             v-model="form.name"
@@ -319,12 +320,20 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                     </UFormField>
 
                     <USwitch v-model="form.is_active" size="md" label="Active (include in monthly surplus)" />
-
-                    <div class="flex justify-end gap-2 pt-2">
-                        <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
-                        <UButton type="submit" color="primary" size="md" :loading="form.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <div class="flex justify-end gap-2 w-full">
+                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
+                    <UButton
+                        type="submit"
+                        form="cashflow-form"
+                        color="primary"
+                        size="md"
+                        :loading="form.processing"
+                        label="Save"
+                    />
+                </div>
             </template>
         </USlideover>
     </AppLayout>

@@ -239,11 +239,12 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
         <!-- Account Slideover -->
         <USlideover
             v-model:open="modalOpen"
+            inset
             :title="editingId ? 'Edit Savings Account' : 'New Savings Account'"
             description="Track bank accounts, cash stashes, or investment pots in any supported currency."
         >
             <template #body>
-                <form class="space-y-5" @submit.prevent="save">
+                <form id="savings-form" class="space-y-5" @submit.prevent="save">
                     <UFormField label="Account Name" name="name" :error="form.errors.name">
                         <UInput
                             v-model="form.name"
@@ -272,11 +273,20 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                         <USelect v-model="form.account_type" :items="typeOptions" size="md" class="w-full" />
                     </UFormField>
                     <USwitch v-model="form.include_in_total" size="md" label="Include in waterfall savings total" />
-                    <div class="flex justify-end gap-2 pt-2">
-                        <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
-                        <UButton type="submit" color="primary" size="md" :loading="form.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <div class="flex justify-end gap-2 w-full">
+                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
+                    <UButton
+                        type="submit"
+                        form="savings-form"
+                        color="primary"
+                        size="md"
+                        :loading="form.processing"
+                        label="Save"
+                    />
+                </div>
             </template>
         </USlideover>
 
