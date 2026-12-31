@@ -401,14 +401,20 @@ pub async fn update_profile(
 
     let avatar_url = match form.avatar_url.as_deref().map(str::trim) {
         Some("") | None => None,
-        Some(url) => {
-            if !url.starts_with("https://") && !url.starts_with("http://") {
-                invalid!(avatar_url => "Avatar URL must start with https:// or http://.");
+        Some(value) => {
+            let allowed_prefixes = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/webp;base64,",
+                "data:image/gif;base64,",
+            ];
+            if !allowed_prefixes.iter().any(|prefix| value.starts_with(prefix)) {
+                invalid!(avatar_url => "Please upload a valid PNG, JPEG, WebP, or GIF image.");
             }
-            if url.len() > 2048 {
-                invalid!(avatar_url => "Avatar URL is too long.");
+            if value.len() > 250_000 {
+                invalid!(avatar_url => "Uploaded avatar image is too large.");
             }
-            Some(url.to_string())
+            Some(value.to_string())
         }
     };
 

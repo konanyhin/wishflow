@@ -74,13 +74,14 @@ function logout() {
     <UApp>
         <UDashboardGroup storage="local" storage-key="wishflow-dashboard">
             <UDashboardSidebar
+                id="main"
                 v-model:collapsed="sidebarCollapsed"
                 collapsible
-                resizable
                 :default-size="16"
-                :min-size="14"
-                :max-size="22"
-                class="bg-elevated/40"
+                :ui="{
+                    root: 'bg-elevated/40',
+                    content: 'bg-default',
+                }"
             >
                 <template #header="{ collapsed }">
                     <HouseholdMenu :collapsed="collapsed" />

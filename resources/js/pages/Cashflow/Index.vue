@@ -195,6 +195,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </template>
 
                 <UEmpty
+                    variant="naked"
                     v-if="incomes.length === 0"
                     icon="i-lucide-wallet"
                     title="No income sources yet"
@@ -243,6 +244,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </template>
 
                 <UEmpty
+                    variant="naked"
                     v-if="expenses.length === 0"
                     icon="i-lucide-receipt"
                     title="No recurring expenses yet"

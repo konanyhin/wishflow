@@ -55,6 +55,7 @@ function exactTime(iso: string): string {
 <template>
     <UEmpty
         v-if="props.entries.length === 0"
+        variant="naked"
         icon="i-lucide-activity"
         title="No activity yet"
         description="Updates made by household members will appear here."

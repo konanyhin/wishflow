@@ -423,13 +423,14 @@ async fn user_can_update_profile_avatar_and_password(app: Application) {
         .unwrap()
         .expect("user should exist");
 
-    // 1. Update name, email, and avatar_url
+    // 1. Update name, email, and uploaded avatar image
+    let sample_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     app.put("/settings/profile")
         .acting_as(&user)
         .json(json!({
             "name": "Updated Name",
             "email": "updated-profile@example.com",
-            "avatar_url": "https://example.com/avatar.png"
+            "avatar_url": sample_png
         }))
         .await
         .assert_redirect();
@@ -437,15 +438,15 @@ async fn user_can_update_profile_avatar_and_password(app: Application) {
     let refreshed = User::find(user.id).await.unwrap().unwrap();
     assert_eq!(refreshed.name, "Updated Name");
     assert_eq!(refreshed.email, "updated-profile@example.com");
-    assert_eq!(refreshed.avatar_url.as_deref(), Some("https://example.com/avatar.png"));
+    assert_eq!(refreshed.avatar_url.as_deref(), Some(sample_png));
 
-    // 2. Reject invalid avatar scheme
+    // 2. Reject invalid / unsafe avatar payloads (SVG / script)
     app.put("/settings/profile")
         .acting_as(&refreshed)
         .json(json!({
             "name": "Updated Name",
             "email": "updated-profile@example.com",
-            "avatar_url": "javascript:alert(1)"
+            "avatar_url": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
         }))
         .await
         .assert_unprocessable();

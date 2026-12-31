@@ -278,6 +278,7 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
 
                 <UEmpty
                     v-if="simWaterfall.length === 0"
+                    variant="naked"
                     icon="i-lucide-sparkles"
                     title="Your wishlist is empty"
                     description="Add items to your wishlist to see how quickly your monthly savings fund each goal."
