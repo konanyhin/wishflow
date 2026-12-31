@@ -1,30 +1,67 @@
+<div align="center">
+
+<img src="public/favicon.svg" alt="Wishflow Logo" width="68" height="68" />
+
 # Wishflow
 
-A fast, self-hosted household financial planning and waterfall wishlist budgeting app built with **Laravel Rust**, **Vue 3**, **Nuxt UI v4**, **Inertia.js v3**, and **PostgreSQL**.
+**Self-hosted household budgeting and wishlist planner.**
+
+[![CI](https://github.com/konanyhin/wishflow/actions/workflows/ci.yml/badge.svg)](https://github.com/konanyhin/wishflow/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE.md)
+
+[Features](#features) · [Local Development](#local-development) · [Self-Hosting](#self-hosting-with-docker-compose) · [Testing](#testing) · [Contributing](#contributing)
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.png" />
+  <img src="docs/screenshots/dashboard-dark.png" alt="Wishflow Dashboard" width="100%" />
+</picture>
+
+</div>
+
+---
 
 ## Features
 
-- **Waterfall Dashboard**: Track multi-currency household savings, recurring monthly cash flow, debt/credit, and a live **Months to Goal** timeline across your prioritized wishlist.
-- **What-If Simulator**: Toggle optional items, toggle debt, or simulate extra monthly savings to see how purchasing ETAs shift in real time.
-- **Grouped Prioritized Wishlist**: Organize wishes into Must-Have and Optional groups (with optional milestone target dates), autofill titles/thumbnails from product URLs, reorder priority, and optionally deduct purchases directly from savings.
-- **Multi-Currency & Automatic FX**: Daily NBP exchange rate sync (`PLN`, `USD`, `EUR`, `UAH`, `GBP`) with offline fallback and manual rate overrides.
-- **Self-Hosted First**: First-run registration creates the initial admin account and household; afterwards registration is **invite-link only** (no SMTP server required). Includes optional TOTP 2FA, household activity feed, and PWA support.
+- **Dashboard**: View your total savings, monthly surplus, and how long it will take to afford your wishlist in priority order. Simulate extra monthly savings, toggle debt payoff, or hide optional goals to see how your timeline changes.
+- **Wishlist**: Group items into must-have and optional lists with optional target dates. Paste a product URL to pull in its title, price, and image, mark items that require another item first, and deduct purchases from your savings when bought.
+- **Public Gift Lists**: Make individual items public to share a gift list at `/u/<username>` with friends and family.
+- **Cash Flow**: Track recurring income and expenses (weekly, monthly, or yearly) in any currency to calculate your monthly surplus.
+- **Savings**: Track bank accounts, cash, piggy banks, and investments in multiple currencies, and choose which accounts count toward your goals.
+- **Multi-Currency & Households**: Share workspaces with family or partners using private invite links (no email server required), automatically convert across 160+ currencies with optional manual rates, and secure accounts with two-factor authentication.
 
-## Tech Stack
+## Screenshots
 
-- **Backend**: Rust 1.99+, Laravel Rust (`0.7`), Axum, Tokio, PostgreSQL
-- **Frontend**: Vue 3, TypeScript, Inertia.js v3, Nuxt UI v4, Tailwind CSS v4, Vite Plus
+| Wishlist | Cash Flow |
+| :---: | :---: |
+| ![Wishflow Wishlist](docs/screenshots/wishlist-dark.png) | ![Wishflow Cash Flow](docs/screenshots/cashflow-dark.png) |
 
 ## Local Development
 
+### Prerequisites
+
+- **Rust** (stable) & **Laravel Rust CLI** (`laravel`)
+- **Node.js** 22+ & **npm**
+- **PostgreSQL** 16+
+
+### Setup
+
 ```bash
-# 1. Install frontend dependencies
+# 1. Copy environment config and set DATABASE_URL and APP_KEY
+cp .env.example .env
+
+# 2. Install frontend dependencies
 npm install
 
-# 2. Run PostgreSQL migrations
+# 3. Run database migrations
 laravel migrate
 
-# 3. Start Rust server, queue worker, and Vite dev server
+# 4. (Optional) Seed demo data (login: test@example.com / password)
+cargo run -- db:seed demo --force
+
+# 5. Start the development servers
 laravel dev
 ```
 
@@ -32,12 +69,34 @@ laravel dev
 
 ```bash
 cp .env.example .env
-# Set APP_KEY (e.g., base64:$(openssl rand -base64 32)) and POSTGRES_PASSWORD
+# Set APP_KEY (e.g. base64:$(openssl rand -base64 32)) and POSTGRES_PASSWORD
 docker compose up -d --build
 ```
 
-Open `http://localhost:8000/register` to create your first admin account and household.
+Open `http://localhost:8000/register` to create your first account and household. After the first user registers, public registration closes automatically and additional members join via invite links from **Settings**.
+
+## Testing
+
+### Backend
+
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+### Frontend
+
+```bash
+npm run build
+npm run types:check
+npm run check
+```
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for our Trunk-Based Development workflow, Conventional Commits rules, and local verification checks.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, commit conventions, and local checks.
+
+## License
+
+Wishflow is open-source software licensed under the [MIT License](LICENSE.md).
