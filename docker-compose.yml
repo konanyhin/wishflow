@@ -15,7 +15,9 @@ services:
             retries: 10
 
     app:
-        build: .
+        image: konanyhin/wishflow:latest
+        # Uncomment to build from local source instead of pulling from Docker Hub:
+        # build: .
         restart: unless-stopped
         depends_on:
             postgres:

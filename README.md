@@ -7,6 +7,7 @@
 **Self-hosted household budgeting and wishlist planner.**
 
 [![CI](https://github.com/konanyhin/wishflow/actions/workflows/ci.yml/badge.svg)](https://github.com/konanyhin/wishflow/actions/workflows/ci.yml)
+[![Docker](https://img.shields.io/docker/v/konanyhin/wishflow?sort=semver&label=Docker%20Hub&logo=docker&logoColor=white)](https://hub.docker.com/r/konanyhin/wishflow)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE.md)
 
 [Demo](https://wishflow.demo.senia.dev) · [Features](#features) · [Local Development](#local-development) · [Self-Hosting](#self-hosting-with-docker-compose) · [Testing](#testing) · [Contributing](#contributing)
@@ -67,10 +68,12 @@ laravel dev
 
 ## Self-Hosting with Docker Compose
 
+Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`) are published to [Docker Hub](https://hub.docker.com/r/konanyhin/wishflow) on every release:
+
 ```bash
 cp .env.example .env
 # Set APP_KEY (e.g. base64:$(openssl rand -base64 32)) and POSTGRES_PASSWORD
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `http://localhost:8000/register` to create your first account and household. After the first user registers, public registration closes automatically and additional members join via invite links from **Settings**.
