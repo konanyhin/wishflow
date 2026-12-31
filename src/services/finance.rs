@@ -19,7 +19,9 @@ pub type RateMap = HashMap<(String, String), Decimal>;
 
 const FX_CACHE_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 
-static LIVE_USD_RATES_CACHE: OnceLock<RwLock<Option<(Instant, HashMap<String, Decimal>)>>> = OnceLock::new();
+type CachedUsdRates = (Instant, HashMap<String, Decimal>);
+
+static LIVE_USD_RATES_CACHE: OnceLock<RwLock<Option<CachedUsdRates>>> = OnceLock::new();
 
 /// Fallback rates expressed as units of currency per 1 USD (used if live API is unreachable).
 pub fn fallback_usd_rates() -> HashMap<String, Decimal> {
