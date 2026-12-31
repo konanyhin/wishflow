@@ -12,7 +12,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, User};
-use crate::services::finance::{record_activity, refresh_household_rates};
+use crate::services::finance::{get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates};
 use crate::services::household::{
     SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
 };
@@ -74,13 +74,43 @@ pub async fn update_household(
     let mut household = resolve_current_household(&session, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
+    let base = form.base_currency.trim().to_ascii_uppercase();
+    let display = form.display_currency.trim().to_ascii_uppercase();
+    let secondary = form.secondary_currency.trim().to_ascii_uppercase();
+
     update!(household {
         name: form.name.trim(),
-        base_currency: form.base_currency.to_uppercase(),
-        display_currency: form.display_currency.to_uppercase(),
-        secondary_currency: form.secondary_currency.to_uppercase(),
+        base_currency: base.clone(),
+        display_currency: display.clone(),
+        secondary_currency: secondary.clone(),
     })
     .await?;
+
+    let usd_rates = get_cached_usd_rates().await;
+    for quote in [&display, &secondary] {
+        if quote == &base {
+            continue;
+        }
+        let exists = ExchangeRate::query()
+            .filter(
+                ExchangeRate::household_id.eq(household.id)
+                    & ((ExchangeRate::base_currency.eq(quote) & ExchangeRate::quote_currency.eq(&base))
+                        | (ExchangeRate::base_currency.eq(&base) & ExchangeRate::quote_currency.eq(quote))),
+            )
+            .exists()
+            .await?;
+        if !exists && let Some(rate) = lookup_pair_rate(quote, &base, &usd_rates) {
+            let _ = create!(ExchangeRate {
+                household_id: household.id,
+                base_currency: quote.clone(),
+                quote_currency: base.clone(),
+                rate,
+                is_manual: false,
+                fetched_at: laravel::now(),
+            })
+            .await;
+        }
+    }
 
     inertia::flash("toast", json!({ "color": "success", "title": "Household updated" }))?;
     Ok(Redirect::back())
@@ -287,12 +317,100 @@ pub async fn refresh_rates(Authenticated(user): Authenticated<User>, session: Se
     let count = refresh_household_rates(household.id).await?;
 
     let msg = if count > 0 {
-        format!("Updated {count} exchange rates from NBP")
+        format!("Updated {count} exchange rates")
     } else {
         "No automatic rates updated (offline or all rates pinned manually)".to_string()
     };
 
     inertia::flash("toast", json!({ "color": "success", "title": msg }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct AddCurrencyForm {
+    #[validate(required, min_length(3), max_length(3))]
+    pub currency: String,
+}
+
+pub async fn add_currency(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<AddCurrencyForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    let code = form.currency.trim().to_ascii_uppercase();
+    if code.len() != 3 || !code.chars().all(|c| c.is_ascii_alphabetic()) {
+        invalid!(currency => "Enter a valid 3-letter ISO currency code.");
+    }
+
+    if code == household.base_currency {
+        inertia::flash(
+            "toast",
+            json!({ "color": "neutral", "title": format!("{code} is already your base currency") }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    let exists = ExchangeRate::query()
+        .filter(
+            ExchangeRate::household_id.eq(household.id)
+                & ((ExchangeRate::base_currency.eq(&code) & ExchangeRate::quote_currency.eq(&household.base_currency))
+                    | (ExchangeRate::base_currency.eq(&household.base_currency)
+                        & ExchangeRate::quote_currency.eq(&code))),
+        )
+        .exists()
+        .await?;
+
+    if exists {
+        inertia::flash(
+            "toast",
+            json!({ "color": "neutral", "title": format!("{code} is already in this household") }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    let usd_rates = get_cached_usd_rates().await;
+    let Some(rate) = lookup_pair_rate(&code, &household.base_currency, &usd_rates) else {
+        invalid!(currency => "Unsupported currency code.");
+    };
+
+    create!(ExchangeRate {
+        household_id: household.id,
+        base_currency: code.clone(),
+        quote_currency: household.base_currency.clone(),
+        rate,
+        is_manual: false,
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": format!("Added {code} to household") }),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn destroy_rate(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(rate_id): Params<u64>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    if let Some(rate) = ExchangeRate::query()
+        .filter(ExchangeRate::id.eq(rate_id) & ExchangeRate::household_id.eq(household.id))
+        .first()
+        .await?
+    {
+        rate.delete().await?;
+        inertia::flash("toast", json!({ "color": "neutral", "title": "Exchange rate removed" }))?;
+    }
+
     Ok(Redirect::back())
 }
 

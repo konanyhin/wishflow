@@ -1,4 +1,25 @@
-export const CURRENCIES: string[] = ['PLN', 'USD', 'EUR', 'UAH', 'GBP'];
+export const CURRENCIES: string[] = ['USD', 'EUR', 'GBP', 'PLN', 'UAH'];
+
+let currencyDisplayNames: Intl.DisplayNames | null | undefined;
+
+export function formatCurrencyLabel(code: string): string {
+    const upper = code.toUpperCase();
+    try {
+        if (currencyDisplayNames === undefined) {
+            currencyDisplayNames =
+                typeof Intl !== 'undefined' && 'DisplayNames' in Intl
+                    ? new Intl.DisplayNames(['en'], { type: 'currency' })
+                    : null;
+        }
+        const name = currencyDisplayNames?.of(upper);
+        if (name && name.toUpperCase() !== upper) {
+            return `${upper} — ${name}`;
+        }
+    } catch {
+        // Fallback to plain ISO code
+    }
+    return upper;
+}
 
 export function formatMinor(minor: number, currency: string): string {
     const amount = minor / 100;

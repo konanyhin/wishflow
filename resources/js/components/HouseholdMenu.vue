@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
+import { CURRENCIES, formatCurrencyLabel } from '@/lib/money';
 import type { SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -18,6 +19,8 @@ const auth = computed(
             currentHousehold: null,
             households: [],
             members: [],
+            currencies: CURRENCIES,
+            availableCurrencies: CURRENCIES,
         },
 );
 
@@ -26,10 +29,15 @@ const currentHousehold = computed(() => auth.value.currentHousehold);
 const createOpen = ref(false);
 const createForm = useForm({
     name: '',
-    base_currency: 'PLN',
+    base_currency: 'USD',
 });
 
-const currencyOptions = ['PLN', 'USD', 'EUR', 'UAH', 'GBP'];
+const currencyOptions = computed(() =>
+    (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
+        label: formatCurrencyLabel(c),
+        value: c,
+    })),
+);
 
 const openCreateModal = () => {
     createForm.reset();
@@ -115,7 +123,13 @@ const items = computed<DropdownMenuItem[][]>(() => [
                 </UFormField>
 
                 <UFormField label="Base Currency" name="base_currency" :error="createForm.errors.base_currency">
-                    <USelect v-model="createForm.base_currency" :items="currencyOptions" size="md" class="w-full" />
+                    <USelectMenu
+                        v-model="createForm.base_currency"
+                        :items="currencyOptions"
+                        value-key="value"
+                        size="md"
+                        class="w-full"
+                    />
                 </UFormField>
             </form>
         </template>

@@ -13,9 +13,10 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const household = computed(() => (page.props.auth as SharedAuth).currentHousehold);
-const baseCurrency = computed(() => household.value?.base_currency ?? 'PLN');
-const displayCurrency = computed(() => household.value?.display_currency ?? 'USD');
+const auth = computed(() => page.props.auth as SharedAuth);
+const household = computed(() => auth.value.currentHousehold);
+const baseCurrency = computed(() => household.value?.base_currency ?? 'USD');
+const displayCurrency = computed(() => household.value?.display_currency ?? 'EUR');
 
 const modalOpen = ref(false);
 const editingId = ref<string | null>(null);
@@ -23,7 +24,7 @@ const balanceInput = ref('0.00');
 
 const form = useForm({
     name: '',
-    currency: 'PLN',
+    currency: 'USD',
     balance_minor: 0,
     account_type: 'bank' as 'bank' | 'cash' | 'piggybank' | 'investment',
     include_in_total: true,
@@ -112,7 +113,9 @@ function remove(acc: SavingsAccount) {
     }
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+const currencyOptions = computed(() =>
+    (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES).map((c) => ({ label: c, value: c })),
+);
 const typeOptions = [
     { label: 'Bank Account', value: 'bank' },
     { label: 'Cash', value: 'cash' },

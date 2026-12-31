@@ -77,7 +77,10 @@ function logout() {
                 id="main"
                 v-model:collapsed="sidebarCollapsed"
                 collapsible
+                resizable
                 :default-size="16"
+                :min-size="14"
+                :max-size="22"
                 :ui="{
                     root: 'bg-elevated/40',
                     content: 'bg-default',

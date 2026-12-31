@@ -30,6 +30,8 @@ export interface SharedAuth {
     currentHousehold: Household | null;
     households: Household[];
     members: HouseholdMember[];
+    currencies?: string[];
+    availableCurrencies?: string[];
 }
 
 export interface ExchangeRate {

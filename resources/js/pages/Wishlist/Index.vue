@@ -361,7 +361,7 @@ async function autofillFromUrl(mode: AutofillMode = 'all') {
 
             if (
                 meta.currency &&
-                (CURRENCIES as readonly string[]).includes(meta.currency) &&
+                householdCurrencies.value.includes(meta.currency) &&
                 (mode === 'all' || currentPriceMinor === 0)
             ) {
                 itemForm.currency = meta.currency;
@@ -485,7 +485,8 @@ function deleteItem(item: WishlistItem) {
     }
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
+const currencyOptions = computed(() => householdCurrencies.value.map((c) => ({ label: c, value: c })));
 const priorityOptions = [
     { label: 'Must Have', value: 'must_have' },
     { label: 'Optional', value: 'optional' },
@@ -711,6 +712,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
 
                 <UEmpty
                     v-if="(filteredItemsByGroup.get(group.id) ?? []).length === 0"
+                    variant="naked"
                     icon="i-lucide-package-open"
                     title="No items in this group"
                     :actions="[

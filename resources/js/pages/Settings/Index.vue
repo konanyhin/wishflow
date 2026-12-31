@@ -3,7 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES } from '@/lib/money';
+import { CURRENCIES, formatCurrencyLabel } from '@/lib/money';
 import type { ExchangeRate, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -217,12 +217,12 @@ function removeMember(memberId: number, name: string) {
 
 const newHouseholdOpen = ref(false);
 const newHouseholdName = ref('');
-const newHouseholdCurrency = ref('PLN');
+const newHouseholdCurrency = ref('USD');
 const newHouseholdSaving = ref(false);
 
 function resetNewHouseholdForm() {
     newHouseholdName.value = '';
-    newHouseholdCurrency.value = 'PLN';
+    newHouseholdCurrency.value = 'USD';
 }
 
 function openNewHousehold() {
@@ -250,10 +250,37 @@ function createHousehold() {
     );
 }
 
-// Household: Exchange Rates
+// Household: Currencies & Exchange Rates
+const addCurrencyCode = ref<string | undefined>(undefined);
+const addingCurrency = ref(false);
+
+function addHouseholdCurrency() {
+    if (!addCurrencyCode.value) return;
+    addingCurrency.value = true;
+    router.post(
+        '/settings/currencies',
+        { currency: addCurrencyCode.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                addCurrencyCode.value = undefined;
+            },
+            onFinish: () => {
+                addingCurrency.value = false;
+            },
+        },
+    );
+}
+
+function removeRate(rateId: number, label: string) {
+    if (confirm(`Remove exchange rate ${label} from this household?`)) {
+        router.delete(`/settings/rates/${rateId}`, { preserveScroll: true });
+    }
+}
+
 const rateForm = useForm({
-    base_currency: 'USD',
-    quote_currency: 'PLN',
+    base_currency: 'EUR',
+    quote_currency: household.value?.base_currency ?? 'USD',
     rate: '',
     is_manual: true,
 });
@@ -292,7 +319,18 @@ function disable2fa() {
     }
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
+const currencyOptions = computed(() => householdCurrencies.value.map((c) => ({ label: c, value: c })));
+const availableCurrencyOptions = computed(() =>
+    (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
+        label: formatCurrencyLabel(c),
+        value: c,
+    })),
+);
+const addableCurrencyOptions = computed(() => {
+    const active = new Set(householdCurrencies.value.map((c) => c.toUpperCase()));
+    return availableCurrencyOptions.value.filter((opt) => !active.has(opt.value.toUpperCase()));
+});
 </script>
 
 <template>
@@ -324,27 +362,30 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         </UFormField>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <UFormField label="Base">
-                                <USelect
+                                <USelectMenu
                                     v-model="householdForm.base_currency"
-                                    :items="currencyOptions"
+                                    :items="availableCurrencyOptions"
+                                    value-key="value"
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
                                 />
                             </UFormField>
                             <UFormField label="Display">
-                                <USelect
+                                <USelectMenu
                                     v-model="householdForm.display_currency"
-                                    :items="currencyOptions"
+                                    :items="availableCurrencyOptions"
+                                    value-key="value"
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
                                 />
                             </UFormField>
                             <UFormField label="Secondary">
-                                <USelect
+                                <USelectMenu
                                     v-model="householdForm.secondary_currency"
-                                    :items="currencyOptions"
+                                    :items="availableCurrencyOptions"
+                                    value-key="value"
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
@@ -466,10 +507,10 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         <div class="flex items-center justify-between gap-3 flex-wrap">
                             <div>
                                 <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                    Exchange Rates
+                                    Currencies &amp; Exchange Rates
                                 </h2>
                                 <p class="text-sm text-muted mt-0.5">
-                                    Auto-updated daily via NBP · Pin custom overrides
+                                    Auto-updated daily · Add any world currency or pin custom overrides
                                 </p>
                             </div>
                             <UButton
@@ -484,6 +525,34 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                     </template>
 
                     <div class="space-y-6">
+                        <form
+                            v-if="props.isOwner && addableCurrencyOptions.length > 0"
+                            class="flex flex-col sm:flex-row sm:items-end gap-3 pb-4 border-b border-default"
+                            @submit.prevent="addHouseholdCurrency"
+                        >
+                            <UFormField label="Add currency to household" class="flex-1 min-w-0">
+                                <USelectMenu
+                                    v-model="addCurrencyCode"
+                                    :items="addableCurrencyOptions"
+                                    value-key="value"
+                                    placeholder="Search 160+ world currencies (e.g. CHF, JPY, CZK)..."
+                                    size="md"
+                                    class="w-full"
+                                />
+                            </UFormField>
+                            <div class="flex justify-end shrink-0">
+                                <UButton
+                                    type="submit"
+                                    size="md"
+                                    color="primary"
+                                    icon="i-lucide-plus"
+                                    :disabled="!addCurrencyCode"
+                                    :loading="addingCurrency"
+                                    label="Add Currency"
+                                />
+                            </div>
+                        </form>
+
                         <div class="divide-y divide-default text-sm">
                             <div
                                 v-for="r in props.rates"
@@ -500,6 +569,15 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                                     <UBadge size="sm" :color="r.is_manual ? 'warning' : 'neutral'" variant="subtle">
                                         {{ r.is_manual ? 'manual' : 'auto' }}
                                     </UBadge>
+                                    <UButton
+                                        v-if="props.isOwner"
+                                        size="xs"
+                                        color="error"
+                                        variant="ghost"
+                                        icon="i-lucide-trash-2"
+                                        :aria-label="`Remove ${r.base_currency} to ${r.quote_currency} rate`"
+                                        @click="removeRate(r.id, `${r.base_currency} → ${r.quote_currency}`)"
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -887,7 +965,13 @@ const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
                         />
                     </UFormField>
                     <UFormField label="Base Currency" name="base_currency">
-                        <USelect v-model="newHouseholdCurrency" :items="currencyOptions" size="md" class="w-full" />
+                        <USelectMenu
+                            v-model="newHouseholdCurrency"
+                            :items="availableCurrencyOptions"
+                            value-key="value"
+                            size="md"
+                            class="w-full"
+                        />
                     </UFormField>
                     <div class="flex justify-end gap-2 pt-2">
                         <UButton

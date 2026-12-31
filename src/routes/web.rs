@@ -64,8 +64,10 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/households/switch", settings::switch_household);
         route.delete("/settings/households/{id}", settings::destroy_household);
         route.delete("/settings/members/{id}", settings::remove_member);
+        route.post("/settings/currencies", settings::add_currency);
         route.post("/settings/rates", settings::upsert_rate);
         route.post("/settings/rates/refresh", settings::refresh_rates);
+        route.delete("/settings/rates/{id}", settings::destroy_rate);
         route.post("/settings/two-factor", settings::enable_two_factor);
         route.post("/settings/two-factor/confirm", settings::confirm_two_factor);
         route.delete("/settings/two-factor", settings::disable_two_factor);

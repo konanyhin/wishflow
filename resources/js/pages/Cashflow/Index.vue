@@ -16,7 +16,8 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const baseCurrency = computed(() => (page.props.auth as SharedAuth).currentHousehold?.base_currency ?? 'PLN');
+const auth = computed(() => page.props.auth as SharedAuth);
+const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'USD');
 
 const incomes = computed(() => props.items.filter((i) => i.kind === 'income'));
 const expenses = computed(() => props.items.filter((i) => i.kind === 'expense'));
@@ -101,7 +102,9 @@ function remove(item: CashflowItem) {
     }
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+const currencyOptions = computed(() =>
+    (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES).map((c) => ({ label: c, value: c })),
+);
 const frequencyOptions = [
     { label: 'Monthly', value: 'monthly' },
     { label: 'Weekly', value: 'weekly' },

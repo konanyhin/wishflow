@@ -492,3 +492,60 @@ async fn user_can_update_profile_avatar_and_password(app: Application) {
         .await
         .assert_redirect();
 }
+
+#[laravel::test]
+async fn household_defaults_to_usd_eur_and_supports_custom_currencies(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Global User",
+            "email": "global-fx@example.com",
+            "password": "super-secret-password",
+            "household_name": "Global Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("global-fx@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    let household = Household::first_where(Household::name.eq("Global Home"))
+        .await
+        .unwrap()
+        .expect("household should exist");
+
+    assert_eq!(household.base_currency, "USD");
+    assert_eq!(household.display_currency, "EUR");
+
+    // Add a custom currency (CHF) to the household
+    app.post("/settings/currencies")
+        .acting_as(&user)
+        .json(json!({ "currency": "CHF" }))
+        .await
+        .assert_redirect();
+
+    let chf_rate = app::models::ExchangeRate::query()
+        .filter(
+            app::models::ExchangeRate::household_id.eq(household.id)
+                & app::models::ExchangeRate::base_currency.eq("CHF")
+                & app::models::ExchangeRate::quote_currency.eq("USD"),
+        )
+        .first()
+        .await
+        .unwrap()
+        .expect("CHF->USD exchange rate should be created");
+
+    // Remove the custom exchange rate
+    app.delete(format!("/settings/rates/{}", chf_rate.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    let remaining = app::models::ExchangeRate::query()
+        .filter(app::models::ExchangeRate::id.eq(chf_rate.id))
+        .first()
+        .await
+        .unwrap();
+    assert!(remaining.is_none(), "removed exchange rate should be deleted");
+}
