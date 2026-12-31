@@ -445,7 +445,31 @@ const addableCurrencyOptions = computed(() => {
                             <UInput v-model="householdForm.name" size="md" :disabled="!props.isOwner" class="w-full" />
                         </UFormField>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <UFormField label="Base">
+                            <UFormField name="base_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Base</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Base currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Base Currency</p>
+                                                    <p>
+                                                        Your household's primary accounting currency. All incomes,
+                                                        expenses, savings, and wishlist items are converted into this
+                                                        currency for totals, surplus, and waterfall calculations.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.base_currency"
                                     :items="availableCurrencyOptions"
@@ -466,7 +490,31 @@ const addableCurrencyOptions = computed(() => {
                                     </template>
                                 </USelectMenu>
                             </UFormField>
-                            <UFormField label="Display">
+                            <UFormField name="display_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Display</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Display currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Display Currency</p>
+                                                    <p>
+                                                        The first quick-toggle currency on your Dashboard overview so
+                                                        you can preview all totals and goals in another currency with
+                                                        one click.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.display_currency"
                                     :items="availableCurrencyOptions"
@@ -487,7 +535,31 @@ const addableCurrencyOptions = computed(() => {
                                     </template>
                                 </USelectMenu>
                             </UFormField>
-                            <UFormField label="Secondary">
+                            <UFormField name="secondary_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Secondary</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Secondary currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Secondary Currency</p>
+                                                    <p>
+                                                        A second quick-toggle currency on the Dashboard — useful for a
+                                                        savings, travel, or home-country currency alongside Base and
+                                                        Display.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.secondary_currency"
                                     :items="availableCurrencyOptions"

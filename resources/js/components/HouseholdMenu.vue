@@ -88,26 +88,35 @@ const items = computed<DropdownMenuItem[][]>(() => [
         :content="{ align: 'center', collisionPadding: 12 }"
         :ui="{ content: props.collapsed ? 'w-52' : 'w-(--reka-dropdown-menu-trigger-width)' }"
     >
-        <UButton
-            color="neutral"
-            variant="ghost"
-            block
-            :square="props.collapsed"
-            :trailing-icon="props.collapsed ? undefined : 'i-lucide-chevrons-up-down'"
-            class="data-[state=open]:bg-elevated"
-            :class="[!props.collapsed && 'py-2 justify-start']"
-            :ui="{ trailingIcon: 'text-dimmed ms-auto' }"
-            :aria-label="props.collapsed ? `Switch household (${currentHousehold?.name ?? 'Household'})` : undefined"
+        <UTooltip
+            :disabled="!props.collapsed"
+            :text="currentHousehold?.name ?? 'Switch household'"
+            :delay-duration="0"
+            :content="{ side: 'right' }"
         >
-            <template #leading>
-                <AppLogo size="sm" />
-            </template>
-            <template v-if="!props.collapsed">
-                <span class="truncate font-semibold text-highlighted">
-                    {{ currentHousehold?.name ?? 'Household' }}
-                </span>
-            </template>
-        </UButton>
+            <UButton
+                color="neutral"
+                variant="ghost"
+                block
+                :square="props.collapsed"
+                :trailing-icon="props.collapsed ? undefined : 'i-lucide-chevrons-up-down'"
+                class="data-[state=open]:bg-elevated"
+                :class="[!props.collapsed && 'py-2 justify-start']"
+                :ui="{ trailingIcon: 'text-dimmed ms-auto' }"
+                :aria-label="
+                    props.collapsed ? `Switch household (${currentHousehold?.name ?? 'Household'})` : undefined
+                "
+            >
+                <template #leading>
+                    <AppLogo size="sm" />
+                </template>
+                <template v-if="!props.collapsed">
+                    <span class="truncate font-semibold text-highlighted">
+                        {{ currentHousehold?.name ?? 'Household' }}
+                    </span>
+                </template>
+            </UButton>
+        </UTooltip>
     </UDropdownMenu>
 
     <UModal v-model:open="createOpen" title="Create Household">
