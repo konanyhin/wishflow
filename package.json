@@ -11,7 +11,8 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "vue-tsc --noEmit",
         "check": "vp check",
-        "check:fix": "vp check --fix"
+        "check:fix": "vp check --fix",
+        "test:e2e": "playwright test"
     },
     "dependencies": {
         "@iconify-json/lucide": "^1.2.170",
@@ -30,6 +31,7 @@
     "devDependencies": {
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.3.0",
+        "@playwright/test": "^1.66.1",
         "@types/node": "^22.20.8",
         "@types/sortablejs": "^1.15.9",
         "@vitejs/plugin-vue": "^6.1.2",
