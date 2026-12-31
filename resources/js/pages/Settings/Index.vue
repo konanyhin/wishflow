@@ -368,16 +368,30 @@ function refreshLiveRates() {
 }
 
 // Account: Two-Factor Auth
+const confirm2faDigits = ref<(number | undefined)[]>([]);
+const confirm2faCode = computed(() =>
+    confirm2faDigits.value
+        .filter((d): d is number => d !== undefined && d !== null)
+        .map(String)
+        .join(''),
+);
 const confirm2faForm = useForm({ code: '' });
 function enable2fa() {
+    confirm2faDigits.value = [];
     router.post('/settings/two-factor', {}, { preserveScroll: true });
 }
 function confirm2fa() {
+    if (confirm2faCode.value.length !== 6 || confirm2faForm.processing) return;
+    confirm2faForm.code = confirm2faCode.value;
     confirm2faForm.post('/settings/two-factor/confirm', {
         preserveScroll: true,
         onSuccess: () => {
             confirm2faForm.clearErrors();
             confirm2faForm.code = '';
+            confirm2faDigits.value = [];
+        },
+        onError: () => {
+            confirm2faDigits.value = [];
         },
     });
 }
@@ -1137,9 +1151,19 @@ const addableCurrencyOptions = computed(() => {
                             <div class="size-40" v-html="props.pendingTwoFactor.qrCode" />
                         </div>
                         <p class="text-xs font-mono text-muted break-all">Secret: {{ props.pendingTwoFactor.key }}</p>
-                        <form class="space-y-3" @submit.prevent="confirm2fa">
+                        <form class="space-y-4" @submit.prevent="confirm2fa">
                             <UFormField label="6-digit code" name="code" :error="confirm2faForm.errors.code">
-                                <UInput v-model="confirm2faForm.code" size="md" placeholder="123456" class="w-full" />
+                                <UPinInput
+                                    v-model="confirm2faDigits"
+                                    type="number"
+                                    :length="6"
+                                    :separator="3"
+                                    otp
+                                    size="lg"
+                                    placeholder="○"
+                                    autofocus
+                                    @complete="confirm2fa"
+                                />
                             </UFormField>
                             <div class="flex justify-end">
                                 <UButton
@@ -1147,6 +1171,7 @@ const addableCurrencyOptions = computed(() => {
                                     color="primary"
                                     size="md"
                                     :loading="confirm2faForm.processing"
+                                    :disabled="confirm2faCode.length !== 6"
                                     label="Confirm & Enable"
                                 />
                             </div>
