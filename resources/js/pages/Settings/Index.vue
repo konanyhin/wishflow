@@ -819,6 +819,7 @@ const addableCurrencyOptions = computed(() => {
                         </div>
 
                         <form
+                            v-if="props.isOwner"
                             class="rounded-xl border border-default bg-elevated/40 p-4 sm:p-5 space-y-4"
                             @submit.prevent="saveRate"
                         >
@@ -1146,9 +1147,14 @@ const addableCurrencyOptions = computed(() => {
 
                     <div v-else-if="props.pendingTwoFactor" class="space-y-4 max-w-md">
                         <p class="text-sm text-muted">Scan this QR code with your authenticator app, then confirm:</p>
-                        <div class="bg-white p-3 rounded-xl inline-block border border-default">
+                        <div
+                            class="inline-flex items-center justify-center bg-white p-3 rounded-xl border border-default overflow-hidden"
+                        >
                             <!-- eslint-disable-next-line vue/no-v-html -->
-                            <div class="size-40" v-html="props.pendingTwoFactor.qrCode" />
+                            <div
+                                class="size-44 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                                v-html="props.pendingTwoFactor.qrCode"
+                            />
                         </div>
                         <p class="text-xs font-mono text-muted break-all">Secret: {{ props.pendingTwoFactor.key }}</p>
                         <form class="space-y-4" @submit.prevent="confirm2fa">

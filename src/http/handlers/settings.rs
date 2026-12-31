@@ -269,6 +269,7 @@ pub async fn upsert_rate(
     Valid(form): Valid<UpsertRateForm>,
 ) -> laravel::Result<Redirect> {
     let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
     let Ok(parsed_rate) = Decimal::from_str(form.rate.trim()) else {
         invalid!(rate => "Enter a valid positive number");
     };
