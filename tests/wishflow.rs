@@ -998,3 +998,21 @@ async fn security_blocks_unsafe_wishlist_urls_and_ssrf_targets(app: Application)
     res.assert_ok();
     res.assert_see("Private or local network URLs cannot be fetched");
 }
+
+#[laravel::test]
+async fn demo_reset_refuses_when_demo_mode_is_disabled(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Real Owner",
+            "email": "real-owner@example.com",
+            "password": "super-secret-password",
+            "household_name": "Real Home"
+        }))
+        .await
+        .assert_redirect();
+
+    assert!(!app::services::demo::is_demo_mode());
+    let ran = app::services::demo::reset_demo_database().await.unwrap();
+    assert!(!ran, "demo reset must not run when DEMO_MODE is disabled");
+    assert_eq!(User::query().count().await.unwrap(), 1);
+}

@@ -1,0 +1,25 @@
+name: Deploy Demo
+
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    deploy:
+        name: Trigger Laravel Cloud Demo Deploy Hook
+        runs-on: ubuntu-latest
+        steps:
+            - name: Trigger deploy hook
+              env:
+                  DEPLOY_HOOK_URL: ${{ secrets.LARAVEL_CLOUD_DEMO_DEPLOY_HOOK }}
+              run: |
+                  if [ -z "$DEPLOY_HOOK_URL" ]; then
+                      echo "LARAVEL_CLOUD_DEMO_DEPLOY_HOOK secret is not configured; skipping demo deploy."
+                      exit 0
+                  fi
+                  curl -fsSL -X POST "$DEPLOY_HOOK_URL"
+                  echo "Demo deployment triggered."

@@ -73,8 +73,26 @@ impl inertia::Middleware for HandleInertiaRequests {
             })
         });
 
+        let demo_enabled = crate::services::demo::is_demo_mode();
+        let demo = if demo_enabled {
+            json!({
+                "enabled": true,
+                "resetHours": crate::services::demo::demo_reset_hours(),
+                "email": crate::services::demo::DEMO_EMAIL,
+                "password": crate::services::demo::DEMO_PASSWORD,
+            })
+        } else {
+            json!({
+                "enabled": false,
+                "resetHours": null,
+                "email": null,
+                "password": null,
+            })
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            demo => demo,
             auth => json!({
                 "user": user_dto,
                 "currentHousehold": current_household,

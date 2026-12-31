@@ -415,7 +415,22 @@ pub async fn destroy_rate(
     Ok(Redirect::back())
 }
 
+fn demo_blocked_toast(title: &str) -> laravel::Result<Redirect> {
+    inertia::flash(
+        "toast",
+        json!({
+            "color": "warning",
+            "title": title,
+            "description": "Account credentials, avatars, and 2FA are locked in the public demo."
+        }),
+    )?;
+    Ok(Redirect::back())
+}
+
 pub async fn enable_two_factor(two_factor: TwoFactor<User>) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Two-factor setup is disabled in demo mode");
+    }
     two_factor.enable().await?;
     Ok(Redirect::back())
 }
@@ -431,6 +446,9 @@ pub async fn confirm_two_factor(
     two_factor: TwoFactor<User>,
     Valid(form): Valid<ConfirmTwoFactorForm>,
 ) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Two-factor setup is disabled in demo mode");
+    }
     two_factor.confirm(&form.code).await?;
     inertia::flash(
         "toast",
@@ -459,6 +477,10 @@ pub async fn update_public_profile(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<UpdatePublicProfileForm>,
 ) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Changing the public wishlist URL is disabled in demo mode");
+    }
+
     let normalized = form.username.trim().to_ascii_lowercase();
     let valid_chars = normalized
         .chars()
@@ -504,6 +526,10 @@ pub async fn update_profile(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<UpdateProfileForm>,
 ) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Editing profile details is disabled in demo mode");
+    }
+
     let trimmed_name = form.name.trim().to_string();
     if trimmed_name.is_empty() {
         invalid!(name => "Please enter your name.");
@@ -563,6 +589,10 @@ pub async fn update_password(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<UpdatePasswordForm>,
 ) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Changing passwords is disabled in demo mode");
+    }
+
     if !hash::check(&form.current_password, &user.password).await {
         invalid!(current_password => "The current password is incorrect.");
     }
