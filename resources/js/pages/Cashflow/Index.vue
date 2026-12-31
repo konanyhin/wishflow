@@ -20,8 +20,120 @@ const page = usePage();
 const auth = computed(() => page.props.auth as SharedAuth);
 const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'USD');
 
-const incomes = computed(() => props.items.filter((i) => i.kind === 'income'));
+const incomes = computed(() =>
+    props.items.filter((i) => i.kind === 'income').sort((a, b) => b.monthly_base_minor - a.monthly_base_minor),
+);
 const expenses = computed(() => props.items.filter((i) => i.kind === 'expense'));
+
+// Expense filtering & sorting
+type ExpenseSort = 'amount_desc' | 'amount_asc' | 'name_asc' | 'name_desc';
+type ExpenseStatusFilter = 'all' | 'active' | 'paused';
+
+const expenseSearch = ref('');
+const expenseCategory = ref<string>('__all__');
+const expenseStatus = ref<ExpenseStatusFilter>('all');
+const expenseSort = ref<ExpenseSort>('amount_desc');
+
+const expenseSortOptions = [
+    { label: 'Amount: High to Low', value: 'amount_desc' },
+    { label: 'Amount: Low to High', value: 'amount_asc' },
+    { label: 'Name: A → Z', value: 'name_asc' },
+    { label: 'Name: Z → A', value: 'name_desc' },
+];
+
+const expenseStatusOptions = [
+    { label: 'All statuses', value: 'all' },
+    { label: 'Active only', value: 'active' },
+    { label: 'Paused only', value: 'paused' },
+];
+
+const hasPausedExpenses = computed(() => expenses.value.some((e) => !e.is_active));
+
+const expenseCategoryPills = computed(() => {
+    const totals = new Map<string, { label: string; count: number; totalMinor: number }>();
+    let uncategorizedCount = 0;
+    let uncategorizedTotal = 0;
+
+    for (const item of expenses.value) {
+        const cat = item.category?.trim();
+        if (cat) {
+            const existing = totals.get(cat);
+            if (existing) {
+                existing.count += 1;
+                existing.totalMinor += item.monthly_base_minor;
+            } else {
+                totals.set(cat, { label: cat, count: 1, totalMinor: item.monthly_base_minor });
+            }
+        } else {
+            uncategorizedCount += 1;
+            uncategorizedTotal += item.monthly_base_minor;
+        }
+    }
+
+    const sortedCategories = Array.from(totals.entries())
+        .sort((a, b) => b[1].totalMinor - a[1].totalMinor)
+        .map(([value, meta]) => ({ value, label: meta.label, count: meta.count }));
+
+    const pills: { value: string; label: string; count: number }[] = [
+        { value: '__all__', label: 'All', count: expenses.value.length },
+        ...sortedCategories,
+    ];
+
+    if (uncategorizedCount > 0 && sortedCategories.length > 0) {
+        pills.push({ value: '__uncategorized__', label: 'Uncategorized', count: uncategorizedCount });
+    }
+
+    return pills;
+});
+
+const hasActiveExpenseFilter = computed(
+    () => expenseSearch.value.trim().length > 0 || expenseCategory.value !== '__all__' || expenseStatus.value !== 'all',
+);
+
+const filteredExpenses = computed(() => {
+    const query = expenseSearch.value.trim().toLowerCase();
+
+    return expenses.value
+        .filter((item) => {
+            if (expenseCategory.value === '__uncategorized__') {
+                if (item.category?.trim()) return false;
+            } else if (expenseCategory.value !== '__all__') {
+                if ((item.category?.trim() ?? '') !== expenseCategory.value) return false;
+            }
+
+            if (expenseStatus.value === 'active' && !item.is_active) return false;
+            if (expenseStatus.value === 'paused' && item.is_active) return false;
+
+            if (query) {
+                const haystack = `${item.name} ${item.category ?? ''} ${item.notes ?? ''}`.toLowerCase();
+                if (!haystack.includes(query)) return false;
+            }
+
+            return true;
+        })
+        .sort((a, b) => {
+            switch (expenseSort.value) {
+                case 'amount_asc':
+                    return a.monthly_base_minor - b.monthly_base_minor;
+                case 'name_asc':
+                    return a.name.localeCompare(b.name);
+                case 'name_desc':
+                    return b.name.localeCompare(a.name);
+                default:
+                    return b.monthly_base_minor - a.monthly_base_minor;
+            }
+        });
+});
+
+const filteredExpenseTotalMinor = computed(() =>
+    filteredExpenses.value.reduce((sum, item) => sum + (item.is_active ? item.monthly_base_minor : 0), 0),
+);
+
+function resetExpenseFilters() {
+    expenseSearch.value = '';
+    expenseCategory.value = '__all__';
+    expenseStatus.value = 'all';
+}
 
 const modalOpen = ref(false);
 const editingId = ref<string | null>(null);
@@ -188,15 +300,17 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
             <StatCard
                 label="Monthly Surplus"
                 :value="formatMinor(props.monthlySurplusMinor, baseCurrency)"
-                subtitle="Available for savings & goals"
+                :subtitle="
+                    props.monthlySurplusMinor < 0 ? 'Expenses exceed recurring income' : 'Available for savings & goals'
+                "
                 icon="i-lucide-wallet"
                 :tone="props.monthlySurplusMinor < 0 ? 'error' : 'primary'"
                 :value-class="props.monthlySurplusMinor < 0 ? 'text-error' : 'text-primary'"
             />
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            <!-- Incomes -->
+        <div class="space-y-6">
+            <!-- Recurring Income (compact full-width section) -->
             <UCard>
                 <template #header>
                     <div class="flex items-center justify-between gap-3">
@@ -211,6 +325,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                             variant="soft"
                             color="neutral"
                             icon="i-lucide-plus"
+                            label="Add"
                             aria-label="Add income"
                             @click="openCreate('income')"
                         />
@@ -233,7 +348,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                     ]"
                 />
 
-                <div v-else class="divide-y divide-default">
+                <div v-else-if="incomes.length === 1" class="divide-y divide-default">
                     <CashflowItemRow
                         v-for="item in incomes"
                         :key="item.id"
@@ -243,26 +358,102 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                         @delete="remove"
                     />
                 </div>
+
+                <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div
+                        v-for="item in incomes"
+                        :key="item.id"
+                        class="rounded-lg border border-default bg-elevated/30 px-4 py-3"
+                    >
+                        <CashflowItemRow :item="item" :base-currency="baseCurrency" @edit="openEdit" @delete="remove" />
+                    </div>
+                </div>
             </UCard>
 
-            <!-- Expenses -->
+            <!-- Recurring Expenses (full-width with filtering & sorting) -->
             <UCard>
                 <template #header>
-                    <div class="flex items-center justify-between gap-3">
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Recurring Expenses
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">Fixed monthly bills and share of household income</p>
+                    <div class="flex flex-col gap-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
+                                    Recurring Expenses
+                                </h2>
+                                <p class="text-sm text-muted mt-0.5">
+                                    Fixed monthly bills and share of household income
+                                </p>
+                            </div>
+                            <UButton
+                                size="sm"
+                                variant="soft"
+                                color="neutral"
+                                icon="i-lucide-plus"
+                                label="Add"
+                                aria-label="Add expense"
+                                @click="openCreate('expense')"
+                            />
                         </div>
-                        <UButton
-                            size="sm"
-                            variant="soft"
-                            color="neutral"
-                            icon="i-lucide-plus"
-                            aria-label="Add expense"
-                            @click="openCreate('expense')"
-                        />
+
+                        <!-- Filter & Sort Toolbar -->
+                        <div v-if="expenses.length > 0" class="flex flex-col gap-3">
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                                <UInput
+                                    v-model="expenseSearch"
+                                    size="md"
+                                    icon="i-lucide-search"
+                                    placeholder="Search expenses..."
+                                    class="flex-1 min-w-0"
+                                />
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <USelect
+                                        v-if="hasPausedExpenses"
+                                        v-model="expenseStatus"
+                                        :items="expenseStatusOptions"
+                                        size="md"
+                                        class="w-36"
+                                    />
+                                    <USelect
+                                        v-model="expenseSort"
+                                        :items="expenseSortOptions"
+                                        icon="i-lucide-arrow-up-down"
+                                        size="md"
+                                        class="flex-1 sm:w-52"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- Category Filter Pills -->
+                            <div v-if="expenseCategoryPills.length > 1" class="flex items-center gap-1.5 flex-wrap">
+                                <UButton
+                                    v-for="pill in expenseCategoryPills"
+                                    :key="pill.value"
+                                    size="xs"
+                                    :color="expenseCategory === pill.value ? 'primary' : 'neutral'"
+                                    :variant="expenseCategory === pill.value ? 'soft' : 'outline'"
+                                    @click="expenseCategory = pill.value"
+                                >
+                                    <span>{{ pill.label }}</span>
+                                    <span class="text-muted tabular-nums ml-1">{{ pill.count }}</span>
+                                </UButton>
+
+                                <div
+                                    v-if="hasActiveExpenseFilter"
+                                    class="ml-auto flex items-center gap-2 text-xs text-muted"
+                                >
+                                    <span class="tabular-nums">
+                                        {{ filteredExpenses.length }} of {{ expenses.length }} ·
+                                        {{ formatMinor(filteredExpenseTotalMinor, baseCurrency) }}/mo
+                                    </span>
+                                    <UButton
+                                        size="xs"
+                                        variant="ghost"
+                                        color="neutral"
+                                        label="Reset"
+                                        @click="resetExpenseFilters"
+                                    />
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </template>
 
@@ -282,9 +473,25 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                     ]"
                 />
 
+                <UEmpty
+                    variant="naked"
+                    v-else-if="filteredExpenses.length === 0"
+                    icon="i-lucide-filter-x"
+                    title="No matching expenses"
+                    description="Try adjusting your search or category filter."
+                    :actions="[
+                        {
+                            label: 'Clear filters',
+                            icon: 'i-lucide-rotate-ccw',
+                            variant: 'soft',
+                            onClick: resetExpenseFilters,
+                        },
+                    ]"
+                />
+
                 <div v-else class="divide-y divide-default">
                     <CashflowItemRow
-                        v-for="item in expenses"
+                        v-for="item in filteredExpenses"
                         :key="item.id"
                         :item="item"
                         :base-currency="baseCurrency"

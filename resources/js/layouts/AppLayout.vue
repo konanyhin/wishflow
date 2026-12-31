@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
 import type { NavigationMenuItem } from '@nuxt/ui';
-import { useColorMode, useLocalStorage } from '@vueuse/core';
+import { useClipboard, useColorMode, useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import HouseholdMenu from '@/components/HouseholdMenu.vue';
 import type { SharedAuth } from '@/types';
@@ -14,6 +14,7 @@ const page = usePage();
 const toast = useToast();
 const colorMode = useColorMode();
 const sidebarCollapsed = useLocalStorage('wishflow:sidebar-collapsed', false);
+const { copy: copyPublicUrl, copied: copiedPublicUrl } = useClipboard({ copiedDuring: 2000 });
 
 const auth = computed(
     () =>
@@ -24,6 +25,37 @@ const auth = computed(
             members: [],
         },
 );
+
+const publicWishlistUrl = computed(() => {
+    const username = auth.value.user?.username;
+    if (!username || typeof window === 'undefined') return '';
+    return `${window.location.origin}/u/${username}`;
+});
+
+async function copyPublicWishlist() {
+    if (!publicWishlistUrl.value) {
+        toast.add({
+            title: 'Set a username first',
+            description: 'Add a username in Account Settings to get your public wishlist URL.',
+            color: 'warning',
+        });
+        router.visit('/settings');
+        return;
+    }
+
+    await copyPublicUrl(publicWishlistUrl.value);
+    toast.add({
+        title: 'Public wishlist link copied',
+        description: publicWishlistUrl.value,
+        color: 'success',
+    });
+}
+
+defineShortcuts({
+    shift_l: () => {
+        void copyPublicWishlist();
+    },
+});
 
 watch(
     () =>
@@ -95,6 +127,7 @@ function logout() {
                         :collapsed="collapsed"
                         :items="navItems"
                         orientation="vertical"
+                        tooltip
                         :ui="{
                             list: 'space-y-1',
                             link: collapsed
@@ -126,7 +159,12 @@ function logout() {
                                 </p>
                             </div>
                         </div>
-                        <UTooltip v-else :text="auth.user?.name ?? 'Account'">
+                        <UTooltip
+                            v-else
+                            :text="auth.user?.name ?? 'Account'"
+                            :delay-duration="0"
+                            :content="{ side: 'right' }"
+                        >
                             <UAvatar
                                 :src="auth.user?.avatar_url ?? undefined"
                                 :alt="auth.user?.name ?? 'User'"
@@ -138,7 +176,11 @@ function logout() {
                             class="flex shrink-0"
                             :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center gap-1'"
                         >
-                            <UTooltip text="Toggle color mode">
+                            <UTooltip
+                                text="Toggle color mode"
+                                :delay-duration="0"
+                                :content="collapsed ? { side: 'right' } : undefined"
+                            >
                                 <UButton
                                     color="neutral"
                                     variant="ghost"
@@ -148,7 +190,11 @@ function logout() {
                                     @click="toggleTheme"
                                 />
                             </UTooltip>
-                            <UTooltip text="Sign out">
+                            <UTooltip
+                                text="Sign out"
+                                :delay-duration="0"
+                                :content="collapsed ? { side: 'right' } : undefined"
+                            >
                                 <UButton
                                     color="neutral"
                                     variant="ghost"
@@ -174,6 +220,19 @@ function logout() {
                         </template>
                         <template #right>
                             <div class="flex items-center gap-2 shrink-0">
+                                <UTooltip
+                                    :text="copiedPublicUrl ? 'Copied public wishlist URL' : 'Copy public wishlist URL'"
+                                    :kbds="['shift', 'L']"
+                                >
+                                    <UButton
+                                        size="md"
+                                        color="neutral"
+                                        variant="ghost"
+                                        :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-share-2'"
+                                        aria-label="Copy public wishlist URL"
+                                        @click="copyPublicWishlist"
+                                    />
+                                </UTooltip>
                                 <slot name="actions" />
                             </div>
                         </template>

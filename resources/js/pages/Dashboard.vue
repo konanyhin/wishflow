@@ -161,7 +161,15 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
             <StatCard
                 label="Monthly Surplus"
                 :value="fmt(simMonthlySurplusMinor)"
-                :subtitle="`+${fmt(props.summary.monthly_income_minor)} · −${fmt(props.summary.monthly_expenses_minor)}`"
+                :subtitle="
+                    simMonthlySurplusMinor < 0
+                        ? 'Expenses exceed recurring income'
+                        : simMonthlySurplusMinor === 0
+                          ? 'Income matches recurring expenses'
+                          : extraMonthlyInput > 0
+                            ? 'Includes simulated extra savings'
+                            : 'Available for savings & goals'
+                "
                 icon="i-lucide-trending-up"
                 :tone="simMonthlySurplusMinor < 0 ? 'error' : 'success'"
                 :value-class="simMonthlySurplusMinor < 0 ? 'text-error' : 'text-highlighted'"

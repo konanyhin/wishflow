@@ -368,16 +368,30 @@ function refreshLiveRates() {
 }
 
 // Account: Two-Factor Auth
+const confirm2faDigits = ref<(number | undefined)[]>([]);
+const confirm2faCode = computed(() =>
+    confirm2faDigits.value
+        .filter((d): d is number => d !== undefined && d !== null)
+        .map(String)
+        .join(''),
+);
 const confirm2faForm = useForm({ code: '' });
 function enable2fa() {
+    confirm2faDigits.value = [];
     router.post('/settings/two-factor', {}, { preserveScroll: true });
 }
 function confirm2fa() {
+    if (confirm2faCode.value.length !== 6 || confirm2faForm.processing) return;
+    confirm2faForm.code = confirm2faCode.value;
     confirm2faForm.post('/settings/two-factor/confirm', {
         preserveScroll: true,
         onSuccess: () => {
             confirm2faForm.clearErrors();
             confirm2faForm.code = '';
+            confirm2faDigits.value = [];
+        },
+        onError: () => {
+            confirm2faDigits.value = [];
         },
     });
 }
@@ -445,7 +459,31 @@ const addableCurrencyOptions = computed(() => {
                             <UInput v-model="householdForm.name" size="md" :disabled="!props.isOwner" class="w-full" />
                         </UFormField>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <UFormField label="Base">
+                            <UFormField name="base_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Base</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Base currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Base Currency</p>
+                                                    <p>
+                                                        Your household's primary accounting currency. All incomes,
+                                                        expenses, savings, and wishlist items are converted into this
+                                                        currency for totals, surplus, and waterfall calculations.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.base_currency"
                                     :items="availableCurrencyOptions"
@@ -466,7 +504,31 @@ const addableCurrencyOptions = computed(() => {
                                     </template>
                                 </USelectMenu>
                             </UFormField>
-                            <UFormField label="Display">
+                            <UFormField name="display_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Display</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Display currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Display Currency</p>
+                                                    <p>
+                                                        The first quick-toggle currency on your Dashboard overview so
+                                                        you can preview all totals and goals in another currency with
+                                                        one click.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.display_currency"
                                     :items="availableCurrencyOptions"
@@ -487,7 +549,31 @@ const addableCurrencyOptions = computed(() => {
                                     </template>
                                 </USelectMenu>
                             </UFormField>
-                            <UFormField label="Secondary">
+                            <UFormField name="secondary_currency">
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span>Secondary</span>
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
+                                                aria-label="What is Secondary currency?"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
+                                                    <p class="font-semibold text-highlighted">Secondary Currency</p>
+                                                    <p>
+                                                        A second quick-toggle currency on the Dashboard — useful for a
+                                                        savings, travel, or home-country currency alongside Base and
+                                                        Display.
+                                                    </p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
                                 <USelectMenu
                                     v-model="householdForm.secondary_currency"
                                     :items="availableCurrencyOptions"
@@ -733,6 +819,7 @@ const addableCurrencyOptions = computed(() => {
                         </div>
 
                         <form
+                            v-if="props.isOwner"
                             class="rounded-xl border border-default bg-elevated/40 p-4 sm:p-5 space-y-4"
                             @submit.prevent="saveRate"
                         >
@@ -1060,14 +1147,29 @@ const addableCurrencyOptions = computed(() => {
 
                     <div v-else-if="props.pendingTwoFactor" class="space-y-4 max-w-md">
                         <p class="text-sm text-muted">Scan this QR code with your authenticator app, then confirm:</p>
-                        <div class="bg-white p-3 rounded-xl inline-block border border-default">
+                        <div
+                            class="inline-flex items-center justify-center bg-white p-3 rounded-xl border border-default overflow-hidden"
+                        >
                             <!-- eslint-disable-next-line vue/no-v-html -->
-                            <div class="size-40" v-html="props.pendingTwoFactor.qrCode" />
+                            <div
+                                class="size-44 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                                v-html="props.pendingTwoFactor.qrCode"
+                            />
                         </div>
                         <p class="text-xs font-mono text-muted break-all">Secret: {{ props.pendingTwoFactor.key }}</p>
-                        <form class="space-y-3" @submit.prevent="confirm2fa">
+                        <form class="space-y-4" @submit.prevent="confirm2fa">
                             <UFormField label="6-digit code" name="code" :error="confirm2faForm.errors.code">
-                                <UInput v-model="confirm2faForm.code" size="md" placeholder="123456" class="w-full" />
+                                <UPinInput
+                                    v-model="confirm2faDigits"
+                                    type="number"
+                                    :length="6"
+                                    :separator="3"
+                                    otp
+                                    size="lg"
+                                    placeholder="○"
+                                    autofocus
+                                    @complete="confirm2fa"
+                                />
                             </UFormField>
                             <div class="flex justify-end">
                                 <UButton
@@ -1075,6 +1177,7 @@ const addableCurrencyOptions = computed(() => {
                                     color="primary"
                                     size="md"
                                     :loading="confirm2faForm.processing"
+                                    :disabled="confirm2faCode.length !== 6"
                                     label="Confirm & Enable"
                                 />
                             </div>
