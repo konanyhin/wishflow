@@ -1,13 +1,15 @@
 use std::collections::HashSet;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use laravel::http::client;
 use laravel::prelude::*;
 use scraper::{ElementRef, Html, Selector};
 use serde::Serialize;
 use serde_json::Value;
-use url::Url;
+use url::{Host, Url};
 
 const MAX_IMAGES: usize = 24;
+const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct UrlMetadata {
@@ -19,6 +21,98 @@ pub struct UrlMetadata {
     pub warning: Option<String>,
 }
 
+/// Returns true only for globally routable public IP addresses (blocks loopback,
+/// private networks, CGNAT, link-local / cloud metadata, multicast, etc.).
+pub fn is_safe_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_safe_public_ipv4(v4),
+        IpAddr::V6(v6) => is_safe_public_ipv6(v6),
+    }
+}
+
+fn is_safe_public_ipv4(ip: Ipv4Addr) -> bool {
+    let [a, b, _, _] = ip.octets();
+    let is_cgnat = a == 100 && (64..=127).contains(&b);
+    let is_benchmark = a == 198 && (18..=19).contains(&b);
+    let is_reserved_high = a >= 240;
+
+    !ip.is_private()
+        && !ip.is_loopback()
+        && !ip.is_link_local()
+        && !ip.is_broadcast()
+        && !ip.is_documentation()
+        && !ip.is_unspecified()
+        && !ip.is_multicast()
+        && !is_cgnat
+        && !is_benchmark
+        && !is_reserved_high
+        && a != 0
+}
+
+fn is_safe_public_ipv6(ip: Ipv6Addr) -> bool {
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_safe_public_ipv4(v4);
+    }
+    let seg0 = ip.segments()[0];
+    let is_ula = (seg0 & 0xfe00) == 0xfc00;
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+
+    !ip.is_loopback() && !ip.is_unspecified() && !ip.is_multicast() && !is_ula && !is_link_local
+}
+
+async fn validate_public_url(url: &Url) -> Result<(), String> {
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err("Only http:// and https:// URLs are supported.".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("URLs with embedded credentials are not supported.".into());
+    }
+
+    let Some(host) = url.host() else {
+        return Err("Please enter a valid http:// or https:// URL.".into());
+    };
+
+    match host {
+        Host::Ipv4(v4) => {
+            if !is_safe_public_ipv4(v4) {
+                return Err("Private or local network URLs cannot be fetched.".into());
+            }
+            Ok(())
+        }
+        Host::Ipv6(v6) => {
+            if !is_safe_public_ipv6(v6) {
+                return Err("Private or local network URLs cannot be fetched.".into());
+            }
+            Ok(())
+        }
+        Host::Domain(domain) => {
+            let lower = domain.to_ascii_lowercase();
+            if lower == "localhost"
+                || lower.ends_with(".localhost")
+                || lower.ends_with(".local")
+                || lower.ends_with(".internal")
+            {
+                return Err("Private or local network URLs cannot be fetched.".into());
+            }
+            let port = url.port_or_known_default().unwrap_or(443);
+            let addrs = tokio::net::lookup_host((domain, port)).await.map_err(|_| {
+                "Could not resolve this store's domain. You can fill in the details manually.".to_string()
+            })?;
+            let mut resolved_any = false;
+            for addr in addrs {
+                resolved_any = true;
+                if !is_safe_public_ip(addr.ip()) {
+                    return Err("Private or local network URLs cannot be fetched.".into());
+                }
+            }
+            if !resolved_any {
+                return Err("Could not resolve this store's domain. You can fill in the details manually.".into());
+            }
+            Ok(())
+        }
+    }
+}
+
 pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
     let trimmed = raw_url.trim();
     let Ok(base_url) = Url::parse(trimmed) else {
@@ -27,9 +121,9 @@ pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
             ..Default::default()
         };
     };
-    if base_url.scheme() != "http" && base_url.scheme() != "https" {
+    if let Err(msg) = validate_public_url(&base_url).await {
         return UrlMetadata {
-            warning: Some("Only http:// and https:// URLs are supported.".into()),
+            warning: Some(msg),
             ..Default::default()
         };
     }
@@ -60,11 +154,20 @@ pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
     };
 
     let status = resp.status();
-    let html = resp.text();
+    let raw_html = resp.text();
+    let html = if raw_html.len() > MAX_HTML_BYTES {
+        let mut end = MAX_HTML_BYTES;
+        while !raw_html.is_char_boundary(end) && end > 0 {
+            end -= 1;
+        }
+        &raw_html[..end]
+    } else {
+        &raw_html
+    };
 
-    let mut meta = parse_product_html(&html, &base_url);
+    let mut meta = parse_product_html(html, &base_url);
 
-    if is_bot_challenge_page(status.as_u16(), &html, meta.title.as_deref()) {
+    if is_bot_challenge_page(status.as_u16(), html, meta.title.as_deref()) {
         return UrlMetadata {
             warning: Some(
                 "This store uses bot protection (e.g. Cloudflare) and blocked automated autofill. Please enter the item details manually."

@@ -107,6 +107,7 @@ jobs:
 
     e2e:
         name: E2E (Playwright)
+        needs: [rust, frontend]
         runs-on: ubuntu-latest
         services:
             postgres:

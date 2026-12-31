@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth, cashflow, dashboard, savings, settings, welcome, wishlist};
@@ -8,11 +9,17 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/", welcome::index);
         route.get("/login", auth::show_login);
-        route.post("/login", auth::login);
+        route
+            .post("/login", auth::login)
+            .middleware(Throttle::per_minute(20).bucket("login"));
         route.get("/register", auth::show_register);
-        route.post("/register", auth::register);
+        route
+            .post("/register", auth::register)
+            .middleware(Throttle::per_minute(10).bucket("register"));
         route.get("/two-factor-challenge", auth::show_two_factor_challenge);
-        route.post("/two-factor-challenge", auth::two_factor_challenge);
+        route
+            .post("/two-factor-challenge", auth::two_factor_challenge)
+            .middleware(Throttle::per_minute(10).bucket("two-factor"));
     });
 
     // Public guest wishlist
@@ -38,7 +45,9 @@ pub fn routes(route: &mut Router) {
         route.post("/wishlist/items/{id}/public", wishlist::toggle_public);
         route.post("/wishlist/items/{id}/reorder", wishlist::reorder_item);
         route.delete("/wishlist/items/{id}", wishlist::destroy_item);
-        route.post("/wishlist/fetch-meta", wishlist::fetch_url_meta);
+        route
+            .post("/wishlist/fetch-meta", wishlist::fetch_url_meta)
+            .middleware(Throttle::per_minute(20).bucket("fetch-meta"));
 
         // Cash flow (recurring incomes & expenses)
         route.get("/cashflow", cashflow::index);
@@ -66,7 +75,9 @@ pub fn routes(route: &mut Router) {
         route.delete("/settings/members/{id}", settings::remove_member);
         route.post("/settings/currencies", settings::add_currency);
         route.post("/settings/rates", settings::upsert_rate);
-        route.post("/settings/rates/refresh", settings::refresh_rates);
+        route
+            .post("/settings/rates/refresh", settings::refresh_rates)
+            .middleware(Throttle::per_minute(6).bucket("rates-refresh"));
         route.delete("/settings/rates/{id}", settings::destroy_rate);
         route.post("/settings/two-factor", settings::enable_two_factor);
         route.post("/settings/two-factor/confirm", settings::confirm_two_factor);

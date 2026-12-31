@@ -7,6 +7,7 @@ use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{
@@ -268,11 +269,38 @@ pub struct StoreItemForm {
     pub required_item_ids: Option<Vec<Uuid>>,
 }
 
+fn sanitize_optional_http_url(raw: Option<String>) -> Result<Option<String>, &'static str> {
+    let Some(value) = raw else {
+        return Ok(None);
+    };
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > 2048 {
+        return Err("URL must be 2048 characters or fewer");
+    }
+    let parsed = url::Url::parse(trimmed).map_err(|_| "Enter a valid http:// or https:// URL")?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("Only http:// and https:// URLs are allowed");
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
 pub async fn store_item(
     Authenticated(user): Authenticated<User>,
     session: Session,
     Valid(form): Valid<StoreItemForm>,
 ) -> laravel::Result<Redirect> {
+    let safe_url = match sanitize_optional_http_url(form.url) {
+        Ok(val) => val,
+        Err(msg) => invalid!(url => msg),
+    };
+    let safe_image_url = match sanitize_optional_http_url(form.image_url) {
+        Ok(val) => val,
+        Err(msg) => invalid!(image_url => msg),
+    };
+
     let household = resolve_current_household(&session, &user).await?;
     let group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
@@ -295,8 +323,8 @@ pub async fn store_item(
         quantity: qty,
         unit_price_minor: form.unit_price_minor,
         currency: form.currency.to_uppercase(),
-        url: form.url,
-        image_url: form.image_url,
+        url: safe_url,
+        image_url: safe_image_url,
         status: WishlistStatus::Planned,
         is_public: form.is_public.unwrap_or(false),
         position: max_pos + 1,
@@ -351,6 +379,15 @@ pub async fn update_item(
     Params(id): Params<Uuid>,
     Valid(form): Valid<UpdateItemForm>,
 ) -> laravel::Result<Redirect> {
+    let safe_url = match sanitize_optional_http_url(form.url) {
+        Ok(val) => val,
+        Err(msg) => invalid!(url => msg),
+    };
+    let safe_image_url = match sanitize_optional_http_url(form.image_url) {
+        Ok(val) => val,
+        Err(msg) => invalid!(image_url => msg),
+    };
+
     let household = resolve_current_household(&session, &user).await?;
     let _group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
@@ -368,8 +405,8 @@ pub async fn update_item(
         quantity: form.quantity.unwrap_or(1).max(1),
         unit_price_minor: form.unit_price_minor,
         currency: form.currency.to_uppercase(),
-        url: form.url,
-        image_url: form.image_url,
+        url: safe_url,
+        image_url: safe_image_url,
         assigned_to_id: form.assigned_to_id,
         is_public: form.is_public.unwrap_or(item.is_public),
         notes: form.notes,
