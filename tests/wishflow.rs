@@ -549,3 +549,370 @@ async fn household_defaults_to_usd_eur_and_supports_custom_currencies(app: Appli
         .unwrap();
     assert!(remaining.is_none(), "removed exchange rate should be deleted");
 }
+
+#[laravel::test]
+async fn savings_crud_adjust_and_wishlist_purchase_deduction(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Saver",
+            "email": "saver@example.com",
+            "password": "super-secret-password",
+            "household_name": "Savings Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("saver@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    // Create a savings account
+    app.post("/savings")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Emergency Vault",
+            "currency": "USD",
+            "balance_minor": 100_000,
+            "account_type": "bank",
+            "include_in_total": true
+        }))
+        .await
+        .assert_redirect();
+
+    let account = app::models::SavingsAccount::first_where(app::models::SavingsAccount::name.eq("Emergency Vault"))
+        .await
+        .unwrap()
+        .expect("savings account should exist");
+    assert_eq!(account.balance_minor, 100_000);
+
+    // Update savings account
+    app.put(format!("/savings/{}", account.id))
+        .acting_as(&user)
+        .json(json!({
+            "name": "Emergency Vault Updated",
+            "currency": "USD",
+            "balance_minor": 120_000,
+            "account_type": "piggybank",
+            "include_in_total": true
+        }))
+        .await
+        .assert_redirect();
+
+    // Adjust balance by +$50.00
+    app.post(format!("/savings/{}/adjust", account.id))
+        .acting_as(&user)
+        .json(json!({ "delta_minor": 5_000 }))
+        .await
+        .assert_redirect();
+
+    let after_adjust = app::models::SavingsAccount::find(account.id).await.unwrap().unwrap();
+    assert_eq!(after_adjust.balance_minor, 125_000);
+
+    // Create wishlist item ($25.00) and mark purchased deducting from this account
+    let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "Desk Lamp",
+            "quantity": 1,
+            "unit_price_minor": 2_500,
+            "currency": "USD"
+        }))
+        .await
+        .assert_redirect();
+
+    let item = WishlistItem::first_where(WishlistItem::name.eq("Desk Lamp"))
+        .await
+        .unwrap()
+        .expect("item should exist");
+
+    app.post(format!("/wishlist/items/{}/toggle", item.id))
+        .acting_as(&user)
+        .json(json!({ "savings_account_id": account.id }))
+        .await
+        .assert_redirect();
+
+    let after_purchase = app::models::SavingsAccount::find(account.id).await.unwrap().unwrap();
+    assert_eq!(after_purchase.balance_minor, 122_500);
+
+    // Delete the savings account
+    app.delete(format!("/savings/{}", account.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    assert!(app::models::SavingsAccount::find(account.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn cashflow_wishlist_and_debt_full_crud(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Crud User",
+            "email": "crud@example.com",
+            "password": "super-secret-password",
+            "household_name": "Crud Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("crud@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    // Cashflow create -> update -> delete
+    app.post("/cashflow")
+        .acting_as(&user)
+        .json(json!({
+            "kind": "expense",
+            "name": "Internet",
+            "amount_minor": 5_000,
+            "currency": "USD",
+            "frequency": "monthly",
+            "category": "Utilities",
+            "is_active": true
+        }))
+        .await
+        .assert_redirect();
+
+    let cf = app::models::CashflowItem::first_where(app::models::CashflowItem::name.eq("Internet"))
+        .await
+        .unwrap()
+        .expect("cashflow item should exist");
+
+    app.put(format!("/cashflow/{}", cf.id))
+        .acting_as(&user)
+        .json(json!({
+            "kind": "expense",
+            "name": "Fiber Internet",
+            "amount_minor": 6_500,
+            "currency": "USD",
+            "frequency": "monthly",
+            "category": "Utilities",
+            "is_active": false
+        }))
+        .await
+        .assert_redirect();
+
+    let cf_updated = app::models::CashflowItem::find(cf.id).await.unwrap().unwrap();
+    assert_eq!(cf_updated.name, "Fiber Internet");
+    assert!(!cf_updated.is_active);
+
+    app.delete(format!("/cashflow/{}", cf.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(app::models::CashflowItem::find(cf.id).await.unwrap().is_none());
+
+    // Wishlist group create -> update -> delete
+    app.post("/wishlist/groups")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Kitchen",
+            "priority": "optional"
+        }))
+        .await
+        .assert_redirect();
+
+    let group = WishlistGroup::first_where(WishlistGroup::name.eq("Kitchen"))
+        .await
+        .unwrap()
+        .expect("group should exist");
+
+    app.put(format!("/wishlist/groups/{}", group.id))
+        .acting_as(&user)
+        .json(json!({
+            "name": "Kitchen Upgrade",
+            "priority": "must_have"
+        }))
+        .await
+        .assert_redirect();
+
+    // Wishlist item create -> toggle public -> delete
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "Espresso Machine",
+            "quantity": 1,
+            "unit_price_minor": 49_900,
+            "currency": "USD",
+            "is_public": false
+        }))
+        .await
+        .assert_redirect();
+
+    let item = WishlistItem::first_where(WishlistItem::name.eq("Espresso Machine"))
+        .await
+        .unwrap()
+        .expect("item should exist");
+    assert!(!item.is_public);
+
+    app.post(format!("/wishlist/items/{}/public", item.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(WishlistItem::find(item.id).await.unwrap().unwrap().is_public);
+
+    app.delete(format!("/wishlist/items/{}", item.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(WishlistItem::find(item.id).await.unwrap().is_none());
+
+    app.delete(format!("/wishlist/groups/{}", group.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    assert!(WishlistGroup::find(group.id).await.unwrap().is_none());
+
+    // Update household debt
+    app.patch("/household/debt")
+        .acting_as(&user)
+        .json(json!({ "debt_minor": 35_000 }))
+        .await
+        .assert_redirect();
+
+    let household = Household::first_where(Household::name.eq("Crud Home"))
+        .await
+        .unwrap()
+        .expect("household should exist");
+    assert_eq!(household.debt_minor, 35_000);
+}
+
+#[laravel::test]
+async fn owner_vs_member_settings_authorization_and_household_switch(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "House Owner",
+            "email": "auth-owner@example.com",
+            "password": "super-secret-password",
+            "household_name": "Auth Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let owner = User::first_where(User::email.eq("auth-owner@example.com"))
+        .await
+        .unwrap()
+        .expect("owner should exist");
+    let household = Household::first_where(Household::name.eq("Auth Home"))
+        .await
+        .unwrap()
+        .expect("household should exist");
+
+    app.post("/register")
+        .json(json!({
+            "name": "House Member",
+            "email": "auth-member@example.com",
+            "password": "super-secret-password",
+            "invite_code": household.invite_code
+        }))
+        .await
+        .assert_redirect();
+
+    let member = User::first_where(User::email.eq("auth-member@example.com"))
+        .await
+        .unwrap()
+        .expect("member should exist");
+
+    // Non-owner member is forbidden from owner-only household settings endpoints
+    app.put("/settings/household")
+        .acting_as(&member)
+        .json(json!({
+            "name": "Hacked Home",
+            "base_currency": "USD",
+            "display_currency": "EUR",
+            "secondary_currency": "GBP"
+        }))
+        .await
+        .assert_forbidden();
+
+    app.post("/settings/household/invite/regenerate")
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+
+    app.post("/settings/currencies")
+        .acting_as(&member)
+        .json(json!({ "currency": "JPY" }))
+        .await
+        .assert_forbidden();
+
+    app.post("/settings/rates")
+        .acting_as(&member)
+        .json(json!({
+            "base_currency": "EUR",
+            "quote_currency": "USD",
+            "rate": "1.25",
+            "is_manual": true
+        }))
+        .await
+        .assert_forbidden();
+
+    app.delete(format!("/settings/members/{}", owner.id))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+
+    // Owner CAN pin a manual rate, regenerate invite code, and remove a member
+    app.post("/settings/rates")
+        .acting_as(&owner)
+        .json(json!({
+            "base_currency": "EUR",
+            "quote_currency": "USD",
+            "rate": "1.15",
+            "is_manual": true
+        }))
+        .await
+        .assert_redirect();
+
+    let old_invite = household.invite_code.clone();
+    app.post("/settings/household/invite/regenerate")
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+    let updated_household = Household::find(household.id).await.unwrap().unwrap();
+    assert_ne!(updated_household.invite_code, old_invite);
+
+    app.delete(format!("/settings/members/{}", member.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+    assert_eq!(app::models::HouseholdMember::query().count().await.unwrap(), 1);
+}
+
+#[laravel::test]
+async fn logout_and_two_factor_setup_endpoints_work(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Sec User",
+            "email": "sec@example.com",
+            "password": "super-secret-password",
+            "household_name": "Sec Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("sec@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    // Initiating 2FA setup succeeds and renders QR code on settings
+    app.post("/settings/two-factor")
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.delete("/settings/two-factor")
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    // Logout redirects back to /
+    app.post("/logout").acting_as(&user).await.assert_redirect();
+}

@@ -16,8 +16,12 @@
 /bootstrap/ssr
 /components.d.ts
 /node_modules
+/playwright-report/
 /public/build
 /public/hot
 /storage/framework/sessions/
 /target
+/test-results/
 Thumbs.db
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

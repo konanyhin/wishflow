@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+import { loginAsDemo } from './helpers';
+
+test.describe('Wishlist management', () => {
+    test('groups start collapsed, search & status tabs work, and group + item CRUD uses ConfirmModal', async ({
+        page,
+    }) => {
+        await loginAsDemo(page);
+        await page.goto('/wishlist');
+
+        // Seeded groups are visible and start collapsed on first visit
+        await expect(page.getByText('Home Office Upgrade')).toBeVisible();
+        await expect(page.getByText('Standing Desk Frame')).toBeHidden();
+
+        // Expand first group to reveal items and prerequisite badges
+        await page.getByText('Home Office Upgrade').click();
+        await expect(page.getByText('Standing Desk Frame')).toBeVisible();
+        await expect(page.getByText('27" 4K USB-C Monitor')).toBeVisible();
+
+        // Status filter: Purchased shows Ergonomic Mesh Chair
+        await page.getByRole('tab', { name: 'Purchased', exact: true }).click();
+        await expect(page.getByText('Ergonomic Mesh Chair')).toBeVisible();
+        await page.getByRole('tab', { name: 'Planned', exact: true }).click();
+
+        // Create a temporary group
+        const groupName = `E2E Group ${Date.now()}`;
+        await page.getByRole('button', { name: 'New Group' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.getByRole('dialog').locator('input').first().fill(groupName);
+        await page
+            .getByRole('dialog')
+            .getByRole('button', { name: /save|create/i })
+            .click();
+        await expect(page.getByText(groupName)).toBeVisible();
+
+        // Create a temporary item inside the new group
+        const itemName = `E2E Item ${Date.now()}`;
+        const groupCard = page
+            .locator('div')
+            .filter({ has: page.getByText(groupName, { exact: true }) })
+            .filter({ has: page.getByRole('button', { name: 'Add item to group' }) })
+            .last();
+        await groupCard.getByRole('button', { name: 'Add item to group' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.getByLabel('Name').fill(itemName);
+        await page.getByLabel('Unit Price').fill('42.50');
+        await page.getByRole('dialog').getByRole('button', { name: /save/i }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        // Expand new group if collapsed and verify item appears
+        if (!(await page.getByText(itemName).isVisible())) {
+            await page.getByRole('button', { name: groupName, exact: true }).click();
+        }
+        await expect(page.getByText(itemName)).toBeVisible();
+
+        // Delete the temporary group via group menu -> ConfirmModal (no native window.confirm)
+        const groupMenuBtn = groupCard.getByRole('button', { name: 'Group actions' });
+        await groupMenuBtn.click();
+        await page.getByRole('menuitem', { name: /delete group/i }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+        await expect(page.getByText(groupName)).toHaveCount(0);
+    });
+});

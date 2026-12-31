@@ -1,0 +1,20 @@
+import { expect, type Page } from '@playwright/test';
+
+export const DEMO_EMAIL = 'test@example.com';
+export const DEMO_PASSWORD = 'password';
+
+export async function loginAsDemo(page: Page) {
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(DEMO_EMAIL);
+    await page.locator('input[type="password"]').fill(DEMO_PASSWORD);
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await page.waitForURL('**/dashboard');
+    await expect(page.getByText('Financial Overview')).toBeVisible();
+}
+
+export async function switchHousehold(page: Page, householdName: string) {
+    const switcher = page.getByRole('button', { name: /Home Sweet Home|Japan Trip 2027|Maya's Studio/ }).first();
+    await switcher.click();
+    await page.getByRole('menuitemcheckbox', { name: householdName }).click();
+    await page.waitForLoadState('networkidle');
+}

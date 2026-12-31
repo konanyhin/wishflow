@@ -20,6 +20,8 @@
         "resources/js/**/*.vue",
         "auto-imports.d.ts",
         "components.d.ts",
-        "vite.config.ts"
+        "vite.config.ts",
+        "playwright.config.ts",
+        "e2e/**/*.ts"
     ]
 }
