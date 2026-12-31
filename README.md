@@ -68,11 +68,20 @@ laravel dev
 
 ## Self-Hosting with Docker Compose
 
-Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`) are published to [Docker Hub](https://hub.docker.com/r/konanyhin/wishflow) on every release:
+Prebuilt multi-arch images (`linux/amd64` and `linux/arm64`) are published to [Docker Hub](https://hub.docker.com/r/konanyhin/wishflow) on every release — no need to clone the repository:
 
 ```bash
-cp .env.example .env
-# Set APP_KEY (e.g. base64:$(openssl rand -base64 32)) and POSTGRES_PASSWORD
+# 1. Download docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/konanyhin/wishflow/main/docker-compose.yml
+
+# 2. Generate .env with APP_KEY and POSTGRES_PASSWORD (or set them directly in docker-compose.yml)
+cat <<EOF > .env
+APP_KEY=base64:$(openssl rand -base64 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+APP_URL=http://localhost:8000
+EOF
+
+# 3. Start Wishflow
 docker compose up -d
 ```
 
