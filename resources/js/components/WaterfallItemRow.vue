@@ -37,7 +37,7 @@ const props = defineProps<{
                 <UBadge size="sm" :color="props.item.priority === 'must_have' ? 'primary' : 'neutral'" variant="subtle">
                     {{ props.item.group_name }}
                 </UBadge>
-                <UBadge v-if="props.item.quantity > 1" size="sm" color="neutral" variant="soft" class="tabular-nums">
+                <UBadge v-if="props.item.quantity > 1" size="sm" color="neutral" variant="subtle" class="tabular-nums">
                     ×{{ props.item.quantity }}
                 </UBadge>
             </div>
@@ -45,7 +45,7 @@ const props = defineProps<{
             <UBadge
                 size="sm"
                 :color="props.item.funding_percent === 100 ? 'success' : 'neutral'"
-                variant="soft"
+                variant="subtle"
                 :icon="props.item.funding_percent === 100 ? 'i-lucide-check' : 'i-lucide-clock'"
             >
                 <template v-if="props.item.funding_percent === 100">Funded</template>

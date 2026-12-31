@@ -55,6 +55,8 @@ pub fn routes(route: &mut Router) {
 
         // Settings, household management, FX rates & 2FA
         route.get("/settings", settings::index);
+        route.put("/settings/profile", settings::update_profile);
+        route.put("/settings/password", settings::update_password);
         route.put("/settings/public-profile", settings::update_public_profile);
         route.put("/settings/household", settings::update_household);
         route.post("/settings/household/invite/regenerate", settings::regenerate_invite);

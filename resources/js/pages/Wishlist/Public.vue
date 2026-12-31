@@ -194,7 +194,7 @@ const requiredSummary = (item: PublicWishlistItem): string =>
                                     >
                                         <button
                                             type="button"
-                                            class="inline-flex items-center gap-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-xs font-medium shrink-0 cursor-pointer transition-colors"
+                                            class="inline-flex items-center gap-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 ring-1 ring-inset ring-amber-500/30 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-xs font-medium shrink-0 cursor-pointer transition-colors"
                                             @click="openDetails(item)"
                                         >
                                             <UIcon name="i-lucide-link-2" class="size-3.5 shrink-0" />

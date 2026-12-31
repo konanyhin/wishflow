@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use laravel::auth::{Authenticated, TwoFactor};
-use laravel::hash::Password;
+use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::numeric::Decimal;
@@ -368,5 +368,89 @@ pub async fn update_public_profile(
         "toast",
         json!({ "color": "success", "title": "Public wishlist URL updated" }),
     )?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateProfileForm {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[validate(required, email, max_length(255))]
+    pub email: String,
+    pub avatar_url: Option<String>,
+}
+
+pub async fn update_profile(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<UpdateProfileForm>,
+) -> laravel::Result<Redirect> {
+    let trimmed_name = form.name.trim().to_string();
+    if trimmed_name.is_empty() {
+        invalid!(name => "Please enter your name.");
+    }
+
+    let normalized_email = form.email.trim().to_lowercase();
+    let email_taken = User::query()
+        .filter(User::email.eq(&normalized_email) & User::id.ne(user.id))
+        .exists()
+        .await?;
+    if email_taken {
+        invalid!(email => "This email address is already in use.");
+    }
+
+    let avatar_url = match form.avatar_url.as_deref().map(str::trim) {
+        Some("") | None => None,
+        Some(url) => {
+            if !url.starts_with("https://") && !url.starts_with("http://") {
+                invalid!(avatar_url => "Avatar URL must start with https:// or http://.");
+            }
+            if url.len() > 2048 {
+                invalid!(avatar_url => "Avatar URL is too long.");
+            }
+            Some(url.to_string())
+        }
+    };
+
+    update!(user {
+        name: trimmed_name,
+        email: normalized_email,
+        avatar_url,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Profile updated" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdatePasswordForm {
+    #[validate(required)]
+    pub current_password: Password,
+    #[validate(required, min_length(8))]
+    pub password: Password,
+    #[validate(required)]
+    pub password_confirmation: Password,
+}
+
+pub async fn update_password(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<UpdatePasswordForm>,
+) -> laravel::Result<Redirect> {
+    if !hash::check(&form.current_password, &user.password).await {
+        invalid!(current_password => "The current password is incorrect.");
+    }
+
+    if form.password.as_str() != form.password_confirmation.as_str() {
+        invalid!(password_confirmation => "The new password confirmation does not match.");
+    }
+
+    update!(user {
+        password: &form.password,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Password updated" }))?;
     Ok(Redirect::back())
 }

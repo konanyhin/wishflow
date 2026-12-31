@@ -3,6 +3,7 @@ export interface AuthUser {
     name: string;
     username: string | null;
     email: string;
+    avatar_url: string | null;
     has_two_factor: boolean;
 }
 
@@ -20,6 +21,7 @@ export interface HouseholdMember {
     id: number;
     name: string;
     email: string;
+    avatar_url: string | null;
     role: 'owner' | 'member';
 }
 

@@ -104,6 +104,11 @@ export default defineConfig(({ isSsrBuild }) => ({
                         },
                     },
                 },
+                badge: {
+                    defaultVariants: {
+                        variant: 'subtle',
+                    },
+                },
                 input: {
                     slots: {
                         base: 'rounded-lg',

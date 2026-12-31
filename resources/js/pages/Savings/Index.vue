@@ -197,7 +197,7 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                             <UBadge size="sm" color="neutral" variant="subtle">
                                 {{ accountTypeLabel(acc.account_type) }}
                             </UBadge>
-                            <UBadge v-if="!acc.include_in_total" size="sm" color="warning" variant="soft">
+                            <UBadge v-if="!acc.include_in_total" size="sm" color="warning" variant="subtle">
                                 Excluded
                             </UBadge>
                         </div>

@@ -405,3 +405,89 @@ async fn owner_can_delete_extra_household_but_not_last_one(app: Application) {
     assert_eq!(Household::query().count().await.unwrap(), 1);
     app.get("/dashboard").acting_as(&owner).await.assert_ok();
 }
+
+#[laravel::test]
+async fn user_can_update_profile_avatar_and_password(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Initial Name",
+            "email": "profile-test@example.com",
+            "password": "old-password-123",
+            "household_name": "Profile Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("profile-test@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    // 1. Update name, email, and avatar_url
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Updated Name",
+            "email": "updated-profile@example.com",
+            "avatar_url": "https://example.com/avatar.png"
+        }))
+        .await
+        .assert_redirect();
+
+    let refreshed = User::find(user.id).await.unwrap().unwrap();
+    assert_eq!(refreshed.name, "Updated Name");
+    assert_eq!(refreshed.email, "updated-profile@example.com");
+    assert_eq!(refreshed.avatar_url.as_deref(), Some("https://example.com/avatar.png"));
+
+    // 2. Reject invalid avatar scheme
+    app.put("/settings/profile")
+        .acting_as(&refreshed)
+        .json(json!({
+            "name": "Updated Name",
+            "email": "updated-profile@example.com",
+            "avatar_url": "javascript:alert(1)"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 3. Reject wrong current password
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "wrong-password",
+            "password": "new-password-456",
+            "password_confirmation": "new-password-456"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 4. Reject mismatched confirmation
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "old-password-123",
+            "password": "new-password-456",
+            "password_confirmation": "different-password"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 5. Valid password update succeeds and new password works for login
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "old-password-123",
+            "password": "new-password-456",
+            "password_confirmation": "new-password-456"
+        }))
+        .await
+        .assert_redirect();
+
+    app.post("/login")
+        .json(json!({
+            "email": "updated-profile@example.com",
+            "password": "new-password-456"
+        }))
+        .await
+        .assert_redirect();
+}

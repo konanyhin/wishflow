@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
 import type { NavigationMenuItem } from '@nuxt/ui';
-import { useColorMode } from '@vueuse/core';
+import { useColorMode, useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import HouseholdMenu from '@/components/HouseholdMenu.vue';
 import type { SharedAuth } from '@/types';
@@ -13,6 +13,7 @@ const props = defineProps<{
 const page = usePage();
 const toast = useToast();
 const colorMode = useColorMode();
+const sidebarCollapsed = useLocalStorage('wishflow:sidebar-collapsed', false);
 
 const auth = computed(
     () =>
@@ -71,8 +72,9 @@ function logout() {
 
 <template>
     <UApp>
-        <UDashboardGroup>
+        <UDashboardGroup storage="local" storage-key="wishflow-dashboard">
             <UDashboardSidebar
+                v-model:collapsed="sidebarCollapsed"
                 collapsible
                 resizable
                 :default-size="16"
@@ -91,7 +93,9 @@ function logout() {
                         orientation="vertical"
                         :ui="{
                             list: 'space-y-1',
-                            link: 'text-base font-medium py-2.5 px-3 gap-3 rounded-lg',
+                            link: collapsed
+                                ? 'p-2 justify-center rounded-lg'
+                                : 'text-base font-medium py-2.5 px-3 gap-3 rounded-lg',
                             linkLeadingIcon: 'size-5',
                         }"
                     />
@@ -102,14 +106,30 @@ function logout() {
                         class="flex w-full py-1"
                         :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center justify-between gap-2'"
                     >
-                        <div v-if="!collapsed" class="min-w-0">
-                            <p class="text-sm font-semibold text-highlighted leading-tight truncate">
-                                {{ auth.user?.name }}
-                            </p>
-                            <p class="text-xs text-muted leading-tight truncate mt-0.5">
-                                {{ auth.user?.email }}
-                            </p>
+                        <div v-if="!collapsed" class="flex items-center gap-2.5 min-w-0">
+                            <UAvatar
+                                :src="auth.user?.avatar_url ?? undefined"
+                                :alt="auth.user?.name ?? 'User'"
+                                size="sm"
+                                class="shrink-0"
+                            />
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-highlighted leading-tight truncate">
+                                    {{ auth.user?.name }}
+                                </p>
+                                <p class="text-xs text-muted leading-tight truncate mt-0.5">
+                                    {{ auth.user?.email }}
+                                </p>
+                            </div>
                         </div>
+                        <UTooltip v-else :text="auth.user?.name ?? 'Account'">
+                            <UAvatar
+                                :src="auth.user?.avatar_url ?? undefined"
+                                :alt="auth.user?.name ?? 'User'"
+                                size="sm"
+                                class="shrink-0"
+                            />
+                        </UTooltip>
                         <div
                             class="flex shrink-0"
                             :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center gap-1'"

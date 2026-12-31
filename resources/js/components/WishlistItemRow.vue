@@ -257,7 +257,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             <UBadge
                                 size="sm"
                                 :color="props.item.status === 'purchased' ? 'success' : 'neutral'"
-                                variant="soft"
+                                variant="subtle"
                                 class="shrink-0"
                             >
                                 {{ props.item.status === 'purchased' ? 'Purchased' : 'Planned' }}

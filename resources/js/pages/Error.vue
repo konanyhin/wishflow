@@ -38,7 +38,7 @@ const pageDescription = computed(
                 <div class="flex justify-center mb-4">
                     <AppLogo size="lg" />
                 </div>
-                <UBadge size="md" color="primary" variant="soft" class="tabular-nums font-semibold">
+                <UBadge size="md" color="primary" variant="subtle" class="tabular-nums font-semibold">
                     {{ statusCode }}
                 </UBadge>
                 <h1 class="mt-3 text-2xl font-semibold text-highlighted tracking-tight">
