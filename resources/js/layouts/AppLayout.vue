@@ -239,9 +239,6 @@ function logout() {
                             </div>
                         </template>
                     </UDashboardNavbar>
-                </template>
-
-                <template #body>
                     <div
                         v-if="demo?.enabled"
                         class="border-b border-default bg-primary/10 px-4 py-2 text-center text-xs sm:text-sm text-highlighted flex items-center justify-center gap-2 flex-wrap"
@@ -252,6 +249,9 @@ function logout() {
                             hours. Account credentials, avatars, and 2FA are locked.
                         </span>
                     </div>
+                </template>
+
+                <template #body>
                     <main class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
                         <slot />
                     </main>
