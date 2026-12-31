@@ -2,6 +2,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { SavingsAccount, SharedAuth } from '@/types';
@@ -13,9 +14,10 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const household = computed(() => (page.props.auth as SharedAuth).currentHousehold);
-const baseCurrency = computed(() => household.value?.base_currency ?? 'PLN');
-const displayCurrency = computed(() => household.value?.display_currency ?? 'USD');
+const auth = computed(() => page.props.auth as SharedAuth);
+const household = computed(() => auth.value.currentHousehold);
+const baseCurrency = computed(() => household.value?.base_currency ?? 'USD');
+const displayCurrency = computed(() => household.value?.display_currency ?? 'EUR');
 
 const modalOpen = ref(false);
 const editingId = ref<string | null>(null);
@@ -23,7 +25,7 @@ const balanceInput = ref('0.00');
 
 const form = useForm({
     name: '',
-    currency: 'PLN',
+    currency: 'USD',
     balance_minor: 0,
     account_type: 'bank' as 'bank' | 'cash' | 'piggybank' | 'investment',
     include_in_total: true,
@@ -106,13 +108,34 @@ function submitAdjust(sign: 1 | -1) {
     );
 }
 
+const deleteTarget = ref<SavingsAccount | null>(null);
+const deletingAccount = ref(false);
+const deleteModalOpen = computed({
+    get: () => deleteTarget.value !== null,
+    set: (open: boolean) => {
+        if (!open) deleteTarget.value = null;
+    },
+});
+
 function remove(acc: SavingsAccount) {
-    if (confirm(`Delete savings account "${acc.name}"?`)) {
-        router.delete(`/savings/${acc.id}`);
-    }
+    deleteTarget.value = acc;
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+function confirmDelete() {
+    if (!deleteTarget.value) return;
+    deletingAccount.value = true;
+    router.delete(`/savings/${deleteTarget.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingAccount.value = false;
+            deleteTarget.value = null;
+        },
+    });
+}
+
+const currencyOptions = computed(() =>
+    (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES).map((c) => ({ label: c, value: c })),
+);
 const typeOptions = [
     { label: 'Bank Account', value: 'bank' },
     { label: 'Cash', value: 'cash' },
@@ -197,7 +220,7 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                             <UBadge size="sm" color="neutral" variant="subtle">
                                 {{ accountTypeLabel(acc.account_type) }}
                             </UBadge>
-                            <UBadge v-if="!acc.include_in_total" size="sm" color="warning" variant="soft">
+                            <UBadge v-if="!acc.include_in_total" size="sm" color="warning" variant="subtle">
                                 Excluded
                             </UBadge>
                         </div>
@@ -333,5 +356,13 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                 </div>
             </template>
         </UModal>
+        <ConfirmModal
+            v-model:open="deleteModalOpen"
+            title="Delete Savings Account"
+            :description="`Are you sure you want to delete savings account &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
+            confirm-label="Delete"
+            :loading="deletingAccount"
+            @confirm="confirmDelete"
+        />
     </AppLayout>
 </template>

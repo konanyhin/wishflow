@@ -55,6 +55,8 @@ pub fn routes(route: &mut Router) {
 
         // Settings, household management, FX rates & 2FA
         route.get("/settings", settings::index);
+        route.put("/settings/profile", settings::update_profile);
+        route.put("/settings/password", settings::update_password);
         route.put("/settings/public-profile", settings::update_public_profile);
         route.put("/settings/household", settings::update_household);
         route.post("/settings/household/invite/regenerate", settings::regenerate_invite);
@@ -62,8 +64,10 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/households/switch", settings::switch_household);
         route.delete("/settings/households/{id}", settings::destroy_household);
         route.delete("/settings/members/{id}", settings::remove_member);
+        route.post("/settings/currencies", settings::add_currency);
         route.post("/settings/rates", settings::upsert_rate);
         route.post("/settings/rates/refresh", settings::refresh_rates);
+        route.delete("/settings/rates/{id}", settings::destroy_rate);
         route.post("/settings/two-factor", settings::enable_two_factor);
         route.post("/settings/two-factor/confirm", settings::confirm_two_factor);
         route.delete("/settings/two-factor", settings::disable_two_factor);

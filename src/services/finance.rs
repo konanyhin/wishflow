@@ -1,5 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::str::FromStr;
+use std::sync::{OnceLock, RwLock};
+use std::time::{Duration, Instant};
 
 use laravel::http::client;
 use laravel::model::{create, update};
@@ -15,20 +17,131 @@ use crate::models::{
 
 pub type RateMap = HashMap<(String, String), Decimal>;
 
-pub fn default_rates_for_pln() -> Vec<(&'static str, &'static str, &'static str)> {
-    vec![
-        ("USD", "PLN", "4.050000"),
-        ("EUR", "PLN", "4.300000"),
-        ("PLN", "UAH", "10.500000"),
-        ("GBP", "PLN", "5.100000"),
-    ]
+const FX_CACHE_TTL: Duration = Duration::from_secs(12 * 60 * 60);
+
+type CachedUsdRates = (Instant, HashMap<String, Decimal>);
+
+static LIVE_USD_RATES_CACHE: OnceLock<RwLock<Option<CachedUsdRates>>> = OnceLock::new();
+
+/// Fallback rates expressed as units of currency per 1 USD (used if live API is unreachable).
+pub fn fallback_usd_rates() -> HashMap<String, Decimal> {
+    let entries: &[(&str, &str)] = &[
+        ("USD", "1.000000"),
+        ("EUR", "0.920000"),
+        ("GBP", "0.790000"),
+        ("PLN", "4.050000"),
+        ("UAH", "41.500000"),
+        ("CHF", "0.880000"),
+        ("CAD", "1.390000"),
+        ("AUD", "1.530000"),
+        ("JPY", "154.000000"),
+        ("CZK", "23.400000"),
+        ("SEK", "10.700000"),
+        ("NOK", "11.000000"),
+        ("DKK", "6.860000"),
+        ("HUF", "375.000000"),
+        ("RON", "4.580000"),
+        ("BGN", "1.800000"),
+        ("TRY", "34.500000"),
+        ("BRL", "5.800000"),
+        ("MXN", "20.200000"),
+        ("INR", "84.400000"),
+        ("CNY", "7.240000"),
+        ("KRW", "1395.000000"),
+        ("SGD", "1.340000"),
+        ("HKD", "7.780000"),
+        ("NZD", "1.690000"),
+        ("ZAR", "18.100000"),
+        ("ILS", "3.740000"),
+        ("AED", "3.672500"),
+        ("SAR", "3.750000"),
+        ("THB", "34.600000"),
+        ("MYR", "4.450000"),
+        ("IDR", "15850.000000"),
+        ("PHP", "58.800000"),
+        ("VND", "25400.000000"),
+        ("TWD", "32.500000"),
+        ("ISK", "138.000000"),
+        ("RSD", "107.800000"),
+        ("GEL", "2.730000"),
+        ("KZT", "495.000000"),
+    ];
+
+    let mut map = HashMap::with_capacity(entries.len());
+    for (code, val) in entries {
+        if let Ok(d) = Decimal::from_str(val) {
+            map.insert((*code).to_string(), d);
+        }
+    }
+    map
+}
+
+pub async fn fetch_fresh_usd_rates() -> HashMap<String, Decimal> {
+    let mut map = fallback_usd_rates();
+
+    if let Ok(resp) = client::get("https://open.er-api.com/v6/latest/USD")
+        .accept_json()
+        .timeout(4.seconds())
+        .await
+        && let Ok(body) = resp.json::<serde_json::Value>()
+        && let Some(rates) = body.get("rates").and_then(|r| r.as_object())
+    {
+        for (code, val) in rates {
+            if code.len() == 3
+                && code.chars().all(|c| c.is_ascii_alphabetic())
+                && let Some(num) = val.as_f64()
+                && num > 0.0
+                && let Ok(dec) = Decimal::from_str(&format!("{num:.6}"))
+            {
+                map.insert(code.to_ascii_uppercase(), dec);
+            }
+        }
+    }
+
+    let lock = LIVE_USD_RATES_CACHE.get_or_init(|| RwLock::new(None));
+    if let Ok(mut guard) = lock.write() {
+        *guard = Some((Instant::now(), map.clone()));
+    }
+    map
+}
+
+pub async fn get_cached_usd_rates() -> HashMap<String, Decimal> {
+    let lock = LIVE_USD_RATES_CACHE.get_or_init(|| RwLock::new(None));
+    if let Ok(guard) = lock.read()
+        && let Some((fetched_at, ref cached)) = *guard
+        && fetched_at.elapsed() < FX_CACHE_TTL
+    {
+        return cached.clone();
+    }
+    fetch_fresh_usd_rates().await
+}
+
+pub async fn available_currencies() -> Vec<String> {
+    let rates = get_cached_usd_rates().await;
+    let sorted: BTreeSet<String> = rates.into_keys().collect();
+    sorted.into_iter().collect()
+}
+
+pub fn lookup_pair_rate(from: &str, to: &str, usd_rates: &HashMap<String, Decimal>) -> Option<Decimal> {
+    let f = from.to_ascii_uppercase();
+    let t = to.to_ascii_uppercase();
+    if f == t {
+        return Some(Decimal::from(1));
+    }
+    let from_per_usd = usd_rates.get(&f)?;
+    let to_per_usd = usd_rates.get(&t)?;
+    if from_per_usd.is_zero() {
+        return None;
+    }
+    Some((to_per_usd.clone() / from_per_usd.clone()).round(6))
 }
 
 pub fn build_rate_map(rows: &[ExchangeRate]) -> RateMap {
     let mut map = HashMap::new();
-    for (base, quote, val) in default_rates_for_pln() {
-        if let Ok(d) = Decimal::from_str(val) {
-            map.insert((base.to_string(), quote.to_string()), d);
+    let fallback = fallback_usd_rates();
+    for (code, per_usd) in &fallback {
+        if code != "USD" {
+            map.insert(("USD".to_string(), code.clone()), per_usd.clone());
         }
     }
     for row in rows {
@@ -40,24 +153,37 @@ pub fn build_rate_map(rows: &[ExchangeRate]) -> RateMap {
     map
 }
 
+fn find_direct_or_inverse(from: &str, to: &str, rates: &RateMap) -> Option<Decimal> {
+    if from == to {
+        return Some(Decimal::from(1));
+    }
+    if let Some(direct) = rates.get(&(from.to_string(), to.to_string())) {
+        return Some(direct.clone());
+    }
+    if let Some(inv) = rates.get(&(to.to_string(), from.to_string()))
+        && !inv.is_zero()
+    {
+        return Some(Decimal::from(1) / inv.clone());
+    }
+    None
+}
+
 pub fn find_rate(from: &str, to: &str, rates: &RateMap) -> Decimal {
     let f = from.to_uppercase();
     let t = to.to_uppercase();
-    if f == t {
-        return Decimal::from(1);
+    if let Some(direct) = find_direct_or_inverse(&f, &t, rates) {
+        return direct;
     }
-    if let Some(direct) = rates.get(&(f.clone(), t.clone())) {
-        return direct.clone();
-    }
-    if let Some(inv) = rates.get(&(t.clone(), f.clone()))
-        && !inv.is_zero()
-    {
-        return Decimal::from(1) / inv.clone();
-    }
-    if f != "PLN" && t != "PLN" {
-        let f_to_pln = find_rate(&f, "PLN", rates);
-        let pln_to_t = find_rate("PLN", &t, rates);
-        return f_to_pln * pln_to_t;
+    for pivot in ["USD", "PLN", "EUR"] {
+        if f != pivot
+            && t != pivot
+            && let (Some(f_to_p), Some(p_to_t)) = (
+                find_direct_or_inverse(&f, pivot, rates),
+                find_direct_or_inverse(pivot, &t, rates),
+            )
+        {
+            return f_to_p * p_to_t;
+        }
     }
     Decimal::from(1)
 }
@@ -288,78 +414,28 @@ pub async fn record_activity(household_id: Uuid, user_id: u64, action: &str, sum
 }
 
 pub async fn refresh_household_rates(household_id: Uuid) -> laravel::Result<usize> {
+    let usd_rates = fetch_fresh_usd_rates().await;
+    let existing_rows = ExchangeRate::query()
+        .filter(ExchangeRate::household_id.eq(household_id))
+        .get()
+        .await?;
+
     let mut updated = 0usize;
-    let pairs = fetch_nbp_rates().await;
-
-    for (base, quote, rate) in pairs {
-        let existing = ExchangeRate::query()
-            .filter(
-                ExchangeRate::household_id.eq(household_id)
-                    & ExchangeRate::base_currency.eq(&base)
-                    & ExchangeRate::quote_currency.eq(&quote),
-            )
-            .first()
+    for mut row in existing_rows {
+        if row.is_manual {
+            continue;
+        }
+        if let Some(new_rate) = lookup_pair_rate(&row.base_currency, &row.quote_currency, &usd_rates) {
+            update!(row {
+                rate: new_rate,
+                fetched_at: laravel::now(),
+            })
             .await?;
-
-        match existing {
-            Some(mut row) if !row.is_manual => {
-                update!(row {
-                    rate,
-                    fetched_at: laravel::now(),
-                })
-                .await?;
-                updated += 1;
-            }
-            Some(_) => {}
-            None => {
-                create!(ExchangeRate {
-                    household_id,
-                    base_currency: base,
-                    quote_currency: quote,
-                    rate,
-                    is_manual: false,
-                    fetched_at: laravel::now(),
-                })
-                .await?;
-                updated += 1;
-            }
+            updated += 1;
         }
     }
 
     Ok(updated)
-}
-
-async fn fetch_nbp_rates() -> Vec<(String, String, Decimal)> {
-    let mut out = Vec::new();
-
-    if let Ok(resp) = client::get("https://api.nbp.pl/api/exchangerates/tables/A/?format=json")
-        .accept_json()
-        .timeout(5.seconds())
-        .await
-        && let Ok(tables) = resp.json::<serde_json::Value>()
-        && let Some(rates) = tables.get(0).and_then(|t| t.get("rates")).and_then(|r| r.as_array())
-    {
-        for item in rates {
-            let code = item.get("code").and_then(|c| c.as_str()).unwrap_or_default();
-            let mid = item.get("mid").and_then(|m| m.as_f64());
-            if let Some(mid_val) = mid
-                && mid_val > 0.0
-                && let Ok(dec) = Decimal::from_str(&format!("{mid_val:.6}"))
-            {
-                match code {
-                    "USD" | "EUR" | "GBP" => out.push((code.to_string(), "PLN".to_string(), dec)),
-                    "UAH" => {
-                        if let Ok(inv) = Decimal::from_str(&format!("{:.6}", 1.0 / mid_val)) {
-                            out.push(("PLN".to_string(), "UAH".to_string(), inv));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-
-    out
 }
 
 pub async fn refresh_all_households_rates() -> laravel::Result<()> {

@@ -132,7 +132,7 @@ pub async fn register(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or("My Household");
-        create_household_with_defaults(&user, h_name, "PLN").await?
+        create_household_with_defaults(&user, h_name, "USD").await?
     };
 
     auth.login(&user).remember(true).await?;

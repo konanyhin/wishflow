@@ -4,6 +4,7 @@ import type { DropdownMenuItem } from '@nuxt/ui';
 import { useLocalStorage } from '@vueuse/core';
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import SegmentedTabs from '@/components/SegmentedTabs.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -53,17 +54,17 @@ useSortable(groupsContainer, orderedGroups, {
     },
 });
 
-// Collapsible group state (persisted in browser localStorage via VueUse)
+// Collapsible group state (default collapsed on first visit; persisted in browser localStorage via VueUse)
 const collapsedGroups = useLocalStorage<Record<string, boolean>>('wishflow:wishlist:collapsed-groups', {});
 
 function isGroupCollapsed(groupId: string): boolean {
-    return Boolean(collapsedGroups.value[groupId]);
+    return collapsedGroups.value[groupId] ?? true;
 }
 
 function toggleGroupCollapsed(groupId: string) {
     collapsedGroups.value = {
         ...collapsedGroups.value,
-        [groupId]: !collapsedGroups.value[groupId],
+        [groupId]: !isGroupCollapsed(groupId),
     };
 }
 
@@ -156,10 +157,40 @@ function saveGroup() {
     }
 }
 
+const confirmAction = ref<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    run: () => void;
+} | null>(null);
+const confirmLoading = ref(false);
+const confirmModalOpen = computed({
+    get: () => confirmAction.value !== null,
+    set: (open: boolean) => {
+        if (!open) confirmAction.value = null;
+    },
+});
+
+function executeConfirmAction() {
+    confirmAction.value?.run();
+}
+
 function deleteGroup(group: WishlistGroup) {
-    if (confirm(`Delete group "${group.name}" and all its items?`)) {
-        router.delete(`/wishlist/groups/${group.id}`);
-    }
+    confirmAction.value = {
+        title: 'Delete Wishlist Group',
+        description: `Are you sure you want to delete "${group.name}" and all its items? This action cannot be undone.`,
+        confirmLabel: 'Delete Group',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/wishlist/groups/${group.id}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 // Item modal + URL autofill & image picker
@@ -361,7 +392,7 @@ async function autofillFromUrl(mode: AutofillMode = 'all') {
 
             if (
                 meta.currency &&
-                (CURRENCIES as readonly string[]).includes(meta.currency) &&
+                householdCurrencies.value.includes(meta.currency) &&
                 (mode === 'all' || currentPriceMinor === 0)
             ) {
                 itemForm.currency = meta.currency;
@@ -480,12 +511,25 @@ function reorderItem(item: WishlistItem, direction: 'up' | 'down') {
 }
 
 function deleteItem(item: WishlistItem) {
-    if (confirm(`Remove "${item.name}" from wishlist?`)) {
-        router.delete(`/wishlist/items/${item.id}`);
-    }
+    confirmAction.value = {
+        title: 'Remove Wishlist Item',
+        description: `Are you sure you want to remove "${item.name}" from your wishlist? This action cannot be undone.`,
+        confirmLabel: 'Remove',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/wishlist/items/${item.id}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
+const currencyOptions = computed(() => householdCurrencies.value.map((c) => ({ label: c, value: c })));
 const priorityOptions = [
     { label: 'Must Have', value: 'must_have' },
     { label: 'Optional', value: 'optional' },
@@ -643,7 +687,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                 >
                                     {{ group.name }}
                                 </button>
-                                <UBadge size="sm" color="neutral" variant="soft" class="tabular-nums shrink-0">
+                                <UBadge size="sm" color="neutral" variant="subtle" class="tabular-nums shrink-0">
                                     {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
                                 </UBadge>
                                 <UBadge
@@ -658,7 +702,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     v-if="group.target_date"
                                     size="sm"
                                     color="info"
-                                    variant="soft"
+                                    variant="subtle"
                                     icon="i-lucide-calendar"
                                     class="hidden md:inline-flex shrink-0"
                                 >
@@ -711,6 +755,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
 
                 <UEmpty
                     v-if="(filteredItemsByGroup.get(group.id) ?? []).length === 0"
+                    variant="naked"
                     icon="i-lucide-package-open"
                     title="No items in this group"
                     :actions="[
@@ -773,167 +818,195 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
             description="Paste a product link to autofill details and pick a photo, or enter manually."
         >
             <template #body>
-                <form id="wishlist-item-form" class="space-y-5" @submit.prevent="saveItem">
-                    <UFormField label="Product URL (optional)" name="url">
-                        <UFieldGroup class="w-full">
-                            <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
-                            <UButton
-                                type="button"
-                                variant="outline"
-                                color="neutral"
-                                icon="i-lucide-wand-2"
-                                :loading="fetchingMeta"
-                                label="Autofill"
-                                @click="autofillFromUrl('all')"
-                            />
-                            <UDropdownMenu :items="autofillMenuItems">
-                                <UButton
-                                    type="button"
-                                    variant="outline"
-                                    color="neutral"
-                                    icon="i-lucide-chevron-down"
-                                    aria-label="Autofill options"
-                                    :disabled="fetchingMeta"
-                                />
-                            </UDropdownMenu>
-                        </UFieldGroup>
-                    </UFormField>
+                <form id="wishlist-item-form" class="space-y-6" @submit.prevent="saveItem">
+                    <!-- Section 1: Product & Pricing -->
+                    <div class="space-y-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">Product &amp; Pricing</p>
 
-                    <UFormField label="Item Name" name="name" :error="itemForm.errors.name">
-                        <UInput v-model="itemForm.name" placeholder="e.g. 4K Smart TV" class="w-full" required />
-                    </UFormField>
-
-                    <div class="grid grid-cols-3 gap-3">
-                        <UFormField label="Unit Price" name="unit_price_minor">
-                            <UInput
-                                v-model="priceInput"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                placeholder="0.00"
-                                class="w-full"
-                                required
-                            />
-                        </UFormField>
-                        <UFormField label="Currency" name="currency">
-                            <USelect v-model="itemForm.currency" :items="currencyOptions" class="w-full" />
-                        </UFormField>
-                        <UFormField label="Qty" name="quantity">
-                            <UInput
-                                v-model.number="itemForm.quantity"
-                                type="number"
-                                min="1"
-                                max="999"
-                                class="w-full"
-                                required
-                            />
-                        </UFormField>
-                    </div>
-
-                    <UFormField label="Product Image (optional)" name="image_url">
-                        <div class="space-y-2.5">
+                        <UFormField label="Product URL (optional)" name="url">
                             <UFieldGroup class="w-full">
-                                <UInput
-                                    v-model="itemForm.image_url"
-                                    type="url"
-                                    placeholder="Paste image URL or pick from page below..."
-                                    class="flex-1"
-                                />
+                                <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
                                 <UButton
-                                    v-if="itemForm.url.trim()"
                                     type="button"
                                     variant="outline"
                                     color="neutral"
-                                    icon="i-lucide-images"
+                                    icon="i-lucide-wand-2"
                                     :loading="fetchingMeta"
-                                    aria-label="Fetch images from product URL"
-                                    @click="autofillFromUrl('images')"
+                                    label="Autofill"
+                                    @click="autofillFromUrl('all')"
                                 />
-                                <UButton
-                                    v-if="itemForm.image_url.trim()"
-                                    type="button"
-                                    variant="outline"
-                                    color="neutral"
-                                    icon="i-lucide-x"
-                                    aria-label="Clear image"
-                                    @click="itemForm.image_url = ''"
-                                />
-                            </UFieldGroup>
-
-                            <div v-if="visibleCandidateImages.length > 0" class="space-y-1.5">
-                                <p class="text-xs text-muted">
-                                    {{
-                                        visibleCandidateImages.length > 1
-                                            ? `Pick an image (${visibleCandidateImages.length} found):`
-                                            : 'Selected preview:'
-                                    }}
-                                </p>
-                                <div class="grid grid-cols-5 gap-2 max-h-40 overflow-y-auto p-0.5">
-                                    <button
-                                        v-for="img in visibleCandidateImages"
-                                        :key="img"
+                                <UDropdownMenu :items="autofillMenuItems">
+                                    <UButton
                                         type="button"
-                                        class="relative aspect-square rounded-lg overflow-hidden border bg-elevated transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                        :class="
-                                            itemForm.image_url.trim() === img
-                                                ? 'border-primary ring-2 ring-primary'
-                                                : 'border-default hover:border-accented'
-                                        "
-                                        @click="itemForm.image_url = img"
-                                    >
-                                        <img
-                                            :src="img"
-                                            alt=""
-                                            loading="lazy"
-                                            class="w-full h-full object-cover"
-                                            @error="markImageBroken(img)"
-                                        />
-                                        <span
-                                            v-if="itemForm.image_url.trim() === img"
-                                            class="absolute top-1 right-1 size-4 rounded-full bg-primary text-inverted flex items-center justify-center shadow-xs"
+                                        variant="outline"
+                                        color="neutral"
+                                        icon="i-lucide-chevron-down"
+                                        aria-label="Autofill options"
+                                        :disabled="fetchingMeta"
+                                    />
+                                </UDropdownMenu>
+                            </UFieldGroup>
+                        </UFormField>
+
+                        <UFormField label="Item Name" name="name" :error="itemForm.errors.name">
+                            <UInput v-model="itemForm.name" placeholder="e.g. 4K Smart TV" class="w-full" required />
+                        </UFormField>
+
+                        <div class="grid grid-cols-3 gap-3">
+                            <UFormField label="Unit Price" name="unit_price_minor">
+                                <UInput
+                                    v-model="priceInput"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    placeholder="0.00"
+                                    class="w-full"
+                                    required
+                                />
+                            </UFormField>
+                            <UFormField label="Currency" name="currency">
+                                <USelect v-model="itemForm.currency" :items="currencyOptions" class="w-full" />
+                            </UFormField>
+                            <UFormField label="Qty" name="quantity">
+                                <UInput
+                                    v-model.number="itemForm.quantity"
+                                    type="number"
+                                    min="1"
+                                    max="999"
+                                    class="w-full"
+                                    required
+                                />
+                            </UFormField>
+                        </div>
+
+                        <UFormField label="Product Image (optional)" name="image_url">
+                            <div class="space-y-2.5">
+                                <UFieldGroup class="w-full">
+                                    <UInput
+                                        v-model="itemForm.image_url"
+                                        type="url"
+                                        placeholder="Paste image URL or pick from page below..."
+                                        class="flex-1"
+                                    />
+                                    <UButton
+                                        v-if="itemForm.url.trim()"
+                                        type="button"
+                                        variant="outline"
+                                        color="neutral"
+                                        icon="i-lucide-images"
+                                        :loading="fetchingMeta"
+                                        aria-label="Fetch images from product URL"
+                                        @click="autofillFromUrl('images')"
+                                    />
+                                    <UButton
+                                        v-if="itemForm.image_url.trim()"
+                                        type="button"
+                                        variant="outline"
+                                        color="neutral"
+                                        icon="i-lucide-x"
+                                        aria-label="Clear image"
+                                        @click="itemForm.image_url = ''"
+                                    />
+                                </UFieldGroup>
+
+                                <div v-if="visibleCandidateImages.length > 0" class="space-y-1.5">
+                                    <p class="text-xs text-muted">
+                                        {{
+                                            visibleCandidateImages.length > 1
+                                                ? `Pick an image (${visibleCandidateImages.length} found):`
+                                                : 'Selected preview:'
+                                        }}
+                                    </p>
+                                    <div class="grid grid-cols-5 gap-2 max-h-40 overflow-y-auto p-0.5">
+                                        <button
+                                            v-for="img in visibleCandidateImages"
+                                            :key="img"
+                                            type="button"
+                                            class="relative aspect-square rounded-lg overflow-hidden border bg-elevated transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                            :class="
+                                                itemForm.image_url.trim() === img
+                                                    ? 'border-primary ring-2 ring-primary'
+                                                    : 'border-default hover:border-accented'
+                                            "
+                                            @click="itemForm.image_url = img"
                                         >
-                                            <UIcon name="i-lucide-check" class="size-3" />
-                                        </span>
-                                    </button>
+                                            <img
+                                                :src="img"
+                                                alt=""
+                                                loading="lazy"
+                                                class="w-full h-full object-cover"
+                                                @error="markImageBroken(img)"
+                                            />
+                                            <span
+                                                v-if="itemForm.image_url.trim() === img"
+                                                class="absolute top-1 right-1 size-4 rounded-full bg-primary text-inverted flex items-center justify-center shadow-xs"
+                                            >
+                                                <UIcon name="i-lucide-check" class="size-3" />
+                                            </span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </UFormField>
-
-                    <div class="grid grid-cols-2 gap-3">
-                        <UFormField label="Group" name="group_id">
-                            <USelect v-model="itemForm.group_id" :items="groupOptions" class="w-full" />
-                        </UFormField>
-                        <UFormField label="For Member" name="assigned_to_id">
-                            <USelect v-model="itemForm.assigned_to_id" :items="memberOptions" class="w-full" />
                         </UFormField>
                     </div>
 
-                    <UFormField
-                        v-if="prerequisiteOptions.length > 0"
-                        label="Requires items (optional)"
-                        name="required_item_ids"
-                        hint="Warn before buying without these"
-                    >
-                        <USelectMenu
-                            v-model="itemForm.required_item_ids"
-                            :items="prerequisiteOptions"
-                            value-key="value"
-                            multiple
-                            placeholder="Select required items..."
-                            class="w-full"
-                        />
-                    </UFormField>
+                    <USeparator />
 
-                    <UFormField label="Notes (optional)" name="notes">
-                        <UTextarea v-model="itemForm.notes" :rows="2" class="w-full" />
-                    </UFormField>
+                    <!-- Section 2: Organization & Dependencies -->
+                    <div class="space-y-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                            Organization &amp; Dependencies
+                        </p>
 
-                    <USwitch
-                        v-model="itemForm.is_public"
-                        label="Show on my public gift wishlist"
-                        description="Anyone with your /u/ link can view this item as a gift idea."
-                    />
+                        <div class="grid grid-cols-2 gap-3">
+                            <UFormField label="Group" name="group_id">
+                                <USelect v-model="itemForm.group_id" :items="groupOptions" class="w-full" />
+                            </UFormField>
+                            <UFormField label="For Member" name="assigned_to_id">
+                                <USelect v-model="itemForm.assigned_to_id" :items="memberOptions" class="w-full" />
+                            </UFormField>
+                        </div>
+
+                        <UFormField
+                            v-if="prerequisiteOptions.length > 0"
+                            label="Requires items (optional)"
+                            name="required_item_ids"
+                            hint="Warn before buying without these"
+                        >
+                            <USelectMenu
+                                v-model="itemForm.required_item_ids"
+                                :items="prerequisiteOptions"
+                                value-key="value"
+                                multiple
+                                placeholder="Select required items..."
+                                class="w-full"
+                            />
+                        </UFormField>
+                    </div>
+
+                    <USeparator />
+
+                    <!-- Section 3: Notes & Visibility -->
+                    <div class="space-y-4">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">Notes &amp; Visibility</p>
+
+                        <UFormField label="Notes (optional)" name="notes">
+                            <UTextarea
+                                v-model="itemForm.notes"
+                                :rows="2"
+                                placeholder="Size, color, model variant..."
+                                class="w-full"
+                            />
+                        </UFormField>
+
+                        <div class="rounded-xl border border-default bg-elevated/50 p-3.5">
+                            <USwitch
+                                v-model="itemForm.is_public"
+                                label="Show on my public gift wishlist"
+                                description="Anyone with your /u/ link can view this item as a gift idea."
+                            />
+                        </div>
+                    </div>
                 </form>
             </template>
             <template #footer>
@@ -992,5 +1065,13 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                 </div>
             </template>
         </UModal>
+        <ConfirmModal
+            v-model:open="confirmModalOpen"
+            :title="confirmAction?.title ?? 'Confirm'"
+            :description="confirmAction?.description ?? ''"
+            :confirm-label="confirmAction?.confirmLabel ?? 'Delete'"
+            :loading="confirmLoading"
+            @confirm="executeConfirmAction"
+        />
     </AppLayout>
 </template>

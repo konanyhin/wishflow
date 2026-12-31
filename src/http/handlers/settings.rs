@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use laravel::auth::{Authenticated, TwoFactor};
-use laravel::hash::Password;
+use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::numeric::Decimal;
@@ -12,7 +12,7 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, User};
-use crate::services::finance::{record_activity, refresh_household_rates};
+use crate::services::finance::{get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates};
 use crate::services::household::{
     SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
 };
@@ -74,13 +74,43 @@ pub async fn update_household(
     let mut household = resolve_current_household(&session, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
+    let base = form.base_currency.trim().to_ascii_uppercase();
+    let display = form.display_currency.trim().to_ascii_uppercase();
+    let secondary = form.secondary_currency.trim().to_ascii_uppercase();
+
     update!(household {
         name: form.name.trim(),
-        base_currency: form.base_currency.to_uppercase(),
-        display_currency: form.display_currency.to_uppercase(),
-        secondary_currency: form.secondary_currency.to_uppercase(),
+        base_currency: base.clone(),
+        display_currency: display.clone(),
+        secondary_currency: secondary.clone(),
     })
     .await?;
+
+    let usd_rates = get_cached_usd_rates().await;
+    for quote in [&display, &secondary] {
+        if quote == &base {
+            continue;
+        }
+        let exists = ExchangeRate::query()
+            .filter(
+                ExchangeRate::household_id.eq(household.id)
+                    & ((ExchangeRate::base_currency.eq(quote) & ExchangeRate::quote_currency.eq(&base))
+                        | (ExchangeRate::base_currency.eq(&base) & ExchangeRate::quote_currency.eq(quote))),
+            )
+            .exists()
+            .await?;
+        if !exists && let Some(rate) = lookup_pair_rate(quote, &base, &usd_rates) {
+            let _ = create!(ExchangeRate {
+                household_id: household.id,
+                base_currency: quote.clone(),
+                quote_currency: base.clone(),
+                rate,
+                is_manual: false,
+                fetched_at: laravel::now(),
+            })
+            .await;
+        }
+    }
 
     inertia::flash("toast", json!({ "color": "success", "title": "Household updated" }))?;
     Ok(Redirect::back())
@@ -287,12 +317,100 @@ pub async fn refresh_rates(Authenticated(user): Authenticated<User>, session: Se
     let count = refresh_household_rates(household.id).await?;
 
     let msg = if count > 0 {
-        format!("Updated {count} exchange rates from NBP")
+        format!("Updated {count} exchange rates")
     } else {
         "No automatic rates updated (offline or all rates pinned manually)".to_string()
     };
 
     inertia::flash("toast", json!({ "color": "success", "title": msg }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct AddCurrencyForm {
+    #[validate(required, min_length(3), max_length(3))]
+    pub currency: String,
+}
+
+pub async fn add_currency(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<AddCurrencyForm>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    let code = form.currency.trim().to_ascii_uppercase();
+    if code.len() != 3 || !code.chars().all(|c| c.is_ascii_alphabetic()) {
+        invalid!(currency => "Enter a valid 3-letter ISO currency code.");
+    }
+
+    if code == household.base_currency {
+        inertia::flash(
+            "toast",
+            json!({ "color": "neutral", "title": format!("{code} is already your base currency") }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    let exists = ExchangeRate::query()
+        .filter(
+            ExchangeRate::household_id.eq(household.id)
+                & ((ExchangeRate::base_currency.eq(&code) & ExchangeRate::quote_currency.eq(&household.base_currency))
+                    | (ExchangeRate::base_currency.eq(&household.base_currency)
+                        & ExchangeRate::quote_currency.eq(&code))),
+        )
+        .exists()
+        .await?;
+
+    if exists {
+        inertia::flash(
+            "toast",
+            json!({ "color": "neutral", "title": format!("{code} is already in this household") }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    let usd_rates = get_cached_usd_rates().await;
+    let Some(rate) = lookup_pair_rate(&code, &household.base_currency, &usd_rates) else {
+        invalid!(currency => "Unsupported currency code.");
+    };
+
+    create!(ExchangeRate {
+        household_id: household.id,
+        base_currency: code.clone(),
+        quote_currency: household.base_currency.clone(),
+        rate,
+        is_manual: false,
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": format!("Added {code} to household") }),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn destroy_rate(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(rate_id): Params<u64>,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    if let Some(rate) = ExchangeRate::query()
+        .filter(ExchangeRate::id.eq(rate_id) & ExchangeRate::household_id.eq(household.id))
+        .first()
+        .await?
+    {
+        rate.delete().await?;
+        inertia::flash("toast", json!({ "color": "neutral", "title": "Exchange rate removed" }))?;
+    }
+
     Ok(Redirect::back())
 }
 
@@ -368,5 +486,95 @@ pub async fn update_public_profile(
         "toast",
         json!({ "color": "success", "title": "Public wishlist URL updated" }),
     )?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateProfileForm {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[validate(required, email, max_length(255))]
+    pub email: String,
+    pub avatar_url: Option<String>,
+}
+
+pub async fn update_profile(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<UpdateProfileForm>,
+) -> laravel::Result<Redirect> {
+    let trimmed_name = form.name.trim().to_string();
+    if trimmed_name.is_empty() {
+        invalid!(name => "Please enter your name.");
+    }
+
+    let normalized_email = form.email.trim().to_lowercase();
+    let email_taken = User::query()
+        .filter(User::email.eq(&normalized_email) & User::id.ne(user.id))
+        .exists()
+        .await?;
+    if email_taken {
+        invalid!(email => "This email address is already in use.");
+    }
+
+    let avatar_url = match form.avatar_url.as_deref().map(str::trim) {
+        Some("") | None => None,
+        Some(value) => {
+            let allowed_prefixes = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/webp;base64,",
+                "data:image/gif;base64,",
+            ];
+            if !allowed_prefixes.iter().any(|prefix| value.starts_with(prefix)) {
+                invalid!(avatar_url => "Please upload a valid PNG, JPEG, WebP, or GIF image.");
+            }
+            if value.len() > 250_000 {
+                invalid!(avatar_url => "Uploaded avatar image is too large.");
+            }
+            Some(value.to_string())
+        }
+    };
+
+    update!(user {
+        name: trimmed_name,
+        email: normalized_email,
+        avatar_url,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Profile updated" }))?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdatePasswordForm {
+    #[validate(required)]
+    pub current_password: Password,
+    #[validate(required, min_length(8))]
+    pub password: Password,
+    #[validate(required)]
+    pub password_confirmation: Password,
+}
+
+pub async fn update_password(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(form): Valid<UpdatePasswordForm>,
+) -> laravel::Result<Redirect> {
+    if !hash::check(&form.current_password, &user.password).await {
+        invalid!(current_password => "The current password is incorrect.");
+    }
+
+    if form.password.as_str() != form.password_confirmation.as_str() {
+        invalid!(password_confirmation => "The new password confirmation does not match.");
+    }
+
+    update!(user {
+        password: &form.password,
+    })
+    .await?;
+
+    inertia::flash("toast", json!({ "color": "success", "title": "Password updated" }))?;
     Ok(Redirect::back())
 }

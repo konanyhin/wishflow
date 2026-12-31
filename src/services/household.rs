@@ -1,7 +1,4 @@
-use std::str::FromStr;
-
 use laravel::model::create;
-use laravel::numeric::Decimal;
 use laravel::session::Session;
 use laravel::str::Uuid;
 
@@ -9,7 +6,7 @@ use crate::models::{
     AccountType, ExchangeRate, Household, HouseholdMember, HouseholdRole, SavingsAccount, User, WishlistGroup,
     WishlistPriority,
 };
-use crate::services::finance::default_rates_for_pln;
+use crate::services::finance::{get_cached_usd_rates, lookup_pair_rate};
 
 pub const SESSION_HOUSEHOLD_KEY: &str = "current_household_id";
 
@@ -22,11 +19,25 @@ pub async fn create_household_with_defaults(
     name: &str,
     base_currency: &str,
 ) -> laravel::Result<Household> {
+    let base = {
+        let trimmed = base_currency.trim().to_ascii_uppercase();
+        if trimmed.len() == 3 { trimmed } else { "USD".to_string() }
+    };
+    let display = if base == "EUR" { "USD" } else { "EUR" }.to_string();
+    let secondary = if base != "GBP" && display != "GBP" {
+        "GBP"
+    } else if base != "USD" && display != "USD" {
+        "USD"
+    } else {
+        "PLN"
+    }
+    .to_string();
+
     let household = create!(Household {
         name,
-        base_currency: base_currency.to_uppercase(),
-        display_currency: "USD",
-        secondary_currency: "UAH",
+        base_currency: base.clone(),
+        display_currency: display.clone(),
+        secondary_currency: secondary.clone(),
         debt_minor: 0,
         invite_code: generate_invite_code(),
     })
@@ -39,12 +50,15 @@ pub async fn create_household_with_defaults(
     })
     .await?;
 
-    for (base, quote, val) in default_rates_for_pln() {
-        if let Ok(rate) = Decimal::from_str(val) {
+    let usd_rates = get_cached_usd_rates().await;
+    for quote in [&display, &secondary] {
+        if quote != &base
+            && let Some(rate) = lookup_pair_rate(quote, &base, &usd_rates)
+        {
             let _ = create!(ExchangeRate {
                 household_id: household.id,
-                base_currency: base,
-                quote_currency: quote,
+                base_currency: quote.clone(),
+                quote_currency: base.clone(),
                 rate,
                 is_manual: false,
                 fetched_at: laravel::now(),

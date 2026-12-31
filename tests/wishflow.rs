@@ -405,3 +405,147 @@ async fn owner_can_delete_extra_household_but_not_last_one(app: Application) {
     assert_eq!(Household::query().count().await.unwrap(), 1);
     app.get("/dashboard").acting_as(&owner).await.assert_ok();
 }
+
+#[laravel::test]
+async fn user_can_update_profile_avatar_and_password(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Initial Name",
+            "email": "profile-test@example.com",
+            "password": "old-password-123",
+            "household_name": "Profile Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("profile-test@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    // 1. Update name, email, and uploaded avatar image
+    let sample_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    app.put("/settings/profile")
+        .acting_as(&user)
+        .json(json!({
+            "name": "Updated Name",
+            "email": "updated-profile@example.com",
+            "avatar_url": sample_png
+        }))
+        .await
+        .assert_redirect();
+
+    let refreshed = User::find(user.id).await.unwrap().unwrap();
+    assert_eq!(refreshed.name, "Updated Name");
+    assert_eq!(refreshed.email, "updated-profile@example.com");
+    assert_eq!(refreshed.avatar_url.as_deref(), Some(sample_png));
+
+    // 2. Reject invalid / unsafe avatar payloads (SVG / script)
+    app.put("/settings/profile")
+        .acting_as(&refreshed)
+        .json(json!({
+            "name": "Updated Name",
+            "email": "updated-profile@example.com",
+            "avatar_url": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 3. Reject wrong current password
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "wrong-password",
+            "password": "new-password-456",
+            "password_confirmation": "new-password-456"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 4. Reject mismatched confirmation
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "old-password-123",
+            "password": "new-password-456",
+            "password_confirmation": "different-password"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 5. Valid password update succeeds and new password works for login
+    app.put("/settings/password")
+        .acting_as(&refreshed)
+        .json(json!({
+            "current_password": "old-password-123",
+            "password": "new-password-456",
+            "password_confirmation": "new-password-456"
+        }))
+        .await
+        .assert_redirect();
+
+    app.post("/login")
+        .json(json!({
+            "email": "updated-profile@example.com",
+            "password": "new-password-456"
+        }))
+        .await
+        .assert_redirect();
+}
+
+#[laravel::test]
+async fn household_defaults_to_usd_eur_and_supports_custom_currencies(app: Application) {
+    app.post("/register")
+        .json(json!({
+            "name": "Global User",
+            "email": "global-fx@example.com",
+            "password": "super-secret-password",
+            "household_name": "Global Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("global-fx@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+
+    let household = Household::first_where(Household::name.eq("Global Home"))
+        .await
+        .unwrap()
+        .expect("household should exist");
+
+    assert_eq!(household.base_currency, "USD");
+    assert_eq!(household.display_currency, "EUR");
+
+    // Add a custom currency (CHF) to the household
+    app.post("/settings/currencies")
+        .acting_as(&user)
+        .json(json!({ "currency": "CHF" }))
+        .await
+        .assert_redirect();
+
+    let chf_rate = app::models::ExchangeRate::query()
+        .filter(
+            app::models::ExchangeRate::household_id.eq(household.id)
+                & app::models::ExchangeRate::base_currency.eq("CHF")
+                & app::models::ExchangeRate::quote_currency.eq("USD"),
+        )
+        .first()
+        .await
+        .unwrap()
+        .expect("CHF->USD exchange rate should be created");
+
+    // Remove the custom exchange rate
+    app.delete(format!("/settings/rates/{}", chf_rate.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    let remaining = app::models::ExchangeRate::query()
+        .filter(app::models::ExchangeRate::id.eq(chf_rate.id))
+        .first()
+        .await
+        .unwrap();
+    assert!(remaining.is_none(), "removed exchange rate should be deleted");
+}

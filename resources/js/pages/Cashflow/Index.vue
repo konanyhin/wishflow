@@ -3,6 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import CashflowItemRow from '@/components/CashflowItemRow.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
@@ -16,7 +17,8 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const baseCurrency = computed(() => (page.props.auth as SharedAuth).currentHousehold?.base_currency ?? 'PLN');
+const auth = computed(() => page.props.auth as SharedAuth);
+const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'USD');
 
 const incomes = computed(() => props.items.filter((i) => i.kind === 'income'));
 const expenses = computed(() => props.items.filter((i) => i.kind === 'expense'));
@@ -95,13 +97,34 @@ function save() {
     }
 }
 
+const deleteTarget = ref<CashflowItem | null>(null);
+const deletingItem = ref(false);
+const deleteModalOpen = computed({
+    get: () => deleteTarget.value !== null,
+    set: (open: boolean) => {
+        if (!open) deleteTarget.value = null;
+    },
+});
+
 function remove(item: CashflowItem) {
-    if (confirm(`Delete "${item.name}"?`)) {
-        router.delete(`/cashflow/${item.id}`);
-    }
+    deleteTarget.value = item;
 }
 
-const currencyOptions = CURRENCIES.map((c) => ({ label: c, value: c }));
+function confirmDelete() {
+    if (!deleteTarget.value) return;
+    deletingItem.value = true;
+    router.delete(`/cashflow/${deleteTarget.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingItem.value = false;
+            deleteTarget.value = null;
+        },
+    });
+}
+
+const currencyOptions = computed(() =>
+    (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES).map((c) => ({ label: c, value: c })),
+);
 const frequencyOptions = [
     { label: 'Monthly', value: 'monthly' },
     { label: 'Weekly', value: 'weekly' },
@@ -195,6 +218,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </template>
 
                 <UEmpty
+                    variant="naked"
                     v-if="incomes.length === 0"
                     icon="i-lucide-wallet"
                     title="No income sources yet"
@@ -243,6 +267,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </template>
 
                 <UEmpty
+                    variant="naked"
                     v-if="expenses.length === 0"
                     icon="i-lucide-receipt"
                     title="No recurring expenses yet"
@@ -345,5 +370,13 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </div>
             </template>
         </USlideover>
+        <ConfirmModal
+            v-model:open="deleteModalOpen"
+            title="Delete Cash Flow Item"
+            :description="`Are you sure you want to delete &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
+            confirm-label="Delete"
+            :loading="deletingItem"
+            @confirm="confirmDelete"
+        />
     </AppLayout>
 </template>

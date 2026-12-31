@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
+import { CURRENCIES, currencyName, formatCurrencyLabel } from '@/lib/money';
 import type { SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -18,6 +19,8 @@ const auth = computed(
             currentHousehold: null,
             households: [],
             members: [],
+            currencies: CURRENCIES,
+            availableCurrencies: CURRENCIES,
         },
 );
 
@@ -26,10 +29,16 @@ const currentHousehold = computed(() => auth.value.currentHousehold);
 const createOpen = ref(false);
 const createForm = useForm({
     name: '',
-    base_currency: 'PLN',
+    base_currency: 'USD',
 });
 
-const currencyOptions = ['PLN', 'USD', 'EUR', 'UAH', 'GBP'];
+const currencyOptions = computed(() =>
+    (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
+        label: formatCurrencyLabel(c),
+        value: c,
+        name: currencyName(c),
+    })),
+);
 
 const openCreateModal = () => {
     createForm.reset();
@@ -115,7 +124,24 @@ const items = computed<DropdownMenuItem[][]>(() => [
                 </UFormField>
 
                 <UFormField label="Base Currency" name="base_currency" :error="createForm.errors.base_currency">
-                    <USelect v-model="createForm.base_currency" :items="currencyOptions" size="md" class="w-full" />
+                    <USelectMenu
+                        v-model="createForm.base_currency"
+                        :items="currencyOptions"
+                        value-key="value"
+                        size="md"
+                        class="w-full"
+                    >
+                        <template #item-label="{ item }">
+                            <span class="inline-flex items-center gap-2.5 min-w-0">
+                                <span
+                                    class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                >
+                                    {{ item.value }}
+                                </span>
+                                <span class="truncate">{{ item.name }}</span>
+                            </span>
+                        </template>
+                    </USelectMenu>
                 </UFormField>
             </form>
         </template>

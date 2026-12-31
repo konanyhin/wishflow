@@ -104,10 +104,10 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
             <!-- Row 2: Clean metadata without duplicate price -->
             <div class="flex items-center justify-between gap-2 flex-wrap text-sm text-muted">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <UBadge v-if="props.item.category" size="sm" color="neutral" variant="soft">
+                    <UBadge v-if="props.item.category" size="sm" color="neutral" variant="subtle">
                         {{ props.item.category }}
                     </UBadge>
-                    <UBadge v-if="!props.item.is_active" size="sm" color="warning" variant="soft"> Paused </UBadge>
+                    <UBadge v-if="!props.item.is_active" size="sm" color="warning" variant="subtle"> Paused </UBadge>
                     <span>
                         {{ frequencyLabel }}
                         <template v-if="showOriginalRate">

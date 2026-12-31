@@ -111,6 +111,13 @@ const currencyTabs = computed(() => [
     { label: props.summary.display_currency, value: 'display' },
     { label: props.summary.secondary_currency, value: 'secondary' },
 ]);
+
+const WATERFALL_LIMIT = 5;
+const showAllWaterfall = ref(false);
+const visibleWaterfall = computed(() =>
+    showAllWaterfall.value ? simWaterfall.value : simWaterfall.value.slice(0, WATERFALL_LIMIT),
+);
+const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.length - WATERFALL_LIMIT));
 </script>
 
 <template>
@@ -205,18 +212,24 @@ const currencyTabs = computed(() => [
                     />
                 </div>
 
-                <div class="space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-sm font-medium text-default">Extra monthly savings</span>
-                        <div class="flex items-center gap-2">
-                            <UBadge size="md" color="primary" variant="soft" class="tabular-nums font-semibold">
-                                +{{ extraMonthlyInput }} {{ props.summary.base_currency }} / mo
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-sm font-medium text-default whitespace-nowrap">Extra monthly savings</span>
+                        <div class="flex items-center gap-1.5 ml-auto shrink-0">
+                            <UBadge
+                                size="md"
+                                color="primary"
+                                variant="subtle"
+                                class="tabular-nums font-semibold whitespace-nowrap"
+                            >
+                                +{{ extraMonthlyInput }} {{ props.summary.base_currency }}/mo
                             </UBadge>
                             <UButton
                                 v-if="extraMonthlyInput > 0"
                                 size="xs"
                                 variant="ghost"
                                 color="neutral"
+                                icon="i-lucide-rotate-ccw"
                                 label="Reset"
                                 @click="extraMonthlyInput = 0"
                             />
@@ -233,7 +246,7 @@ const currencyTabs = computed(() => [
                     />
                     <div class="flex items-center justify-between text-xs text-muted tabular-nums">
                         <span>0 {{ props.summary.base_currency }}</span>
-                        <span>+3,000 {{ props.summary.base_currency }} / mo</span>
+                        <span>+3,000 {{ props.summary.base_currency }}/mo</span>
                     </div>
                 </div>
             </div>
@@ -265,19 +278,37 @@ const currencyTabs = computed(() => [
 
                 <UEmpty
                     v-if="simWaterfall.length === 0"
+                    variant="naked"
                     icon="i-lucide-sparkles"
                     title="Your wishlist is empty"
                     description="Add items to your wishlist to see how quickly your monthly savings fund each goal."
                     :actions="[{ label: 'Add your first wish', icon: 'i-lucide-plus', to: '/wishlist' }]"
                 />
 
-                <div v-else class="divide-y divide-default">
-                    <WaterfallItemRow
-                        v-for="item in simWaterfall"
-                        :key="item.id"
-                        :item="item"
-                        :formatted-total="fmt(item.total_base_minor)"
-                    />
+                <div v-else>
+                    <div class="divide-y divide-default">
+                        <WaterfallItemRow
+                            v-for="item in visibleWaterfall"
+                            :key="item.id"
+                            :item="item"
+                            :formatted-total="fmt(item.total_base_minor)"
+                        />
+                    </div>
+
+                    <div v-if="hiddenWaterfallCount > 0" class="pt-3 mt-3 border-t border-default flex justify-center">
+                        <UButton
+                            variant="ghost"
+                            color="neutral"
+                            size="sm"
+                            :trailing-icon="showAllWaterfall ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                            :label="
+                                showAllWaterfall
+                                    ? 'Show less'
+                                    : `Show ${hiddenWaterfallCount} more item${hiddenWaterfallCount === 1 ? '' : 's'}`
+                            "
+                            @click="showAllWaterfall = !showAllWaterfall"
+                        />
+                    </div>
                 </div>
             </UCard>
 
