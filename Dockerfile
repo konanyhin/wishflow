@@ -22,13 +22,21 @@ RUN cargo build --release
 # Stage 3: Minimal runtime image
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 libpq5 curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3 libpq5 curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system wishflow \
+    && useradd --system --gid wishflow --home-dir /app --shell /usr/sbin/nologin wishflow
 
 COPY --from=backend /app/target/release/wishflow /usr/local/bin/wishflow
 COPY --from=frontend /app/public ./public
 COPY resources/views ./resources/views
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh && mkdir -p /app/storage/app /app/storage/logs
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && mkdir -p /app/storage/app /app/storage/logs \
+    && chown -R wishflow:wishflow /app
+
+USER wishflow
 
 ENV APP_ENV=production \
     APP_DEBUG=false \

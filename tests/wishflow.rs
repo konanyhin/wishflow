@@ -916,3 +916,85 @@ async fn logout_and_two_factor_setup_endpoints_work(app: Application) {
     // Logout redirects back to /
     app.post("/logout").acting_as(&user).await.assert_redirect();
 }
+
+#[laravel::test]
+async fn security_blocks_unsafe_wishlist_urls_and_ssrf_targets(app: Application) {
+    use std::net::IpAddr;
+
+    // 1. SSRF IP classification blocks loopback, private, link-local metadata, CGNAT, and IPv6 ULA/mapped
+    for blocked in [
+        "127.0.0.1",
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "::1",
+        "fc00::1",
+        "fe80::1",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+    ] {
+        let ip: IpAddr = blocked.parse().unwrap();
+        assert!(
+            !app::services::product_parser::is_safe_public_ip(ip),
+            "{blocked} must be blocked"
+        );
+    }
+    assert!(app::services::product_parser::is_safe_public_ip(
+        "93.184.216.34".parse().unwrap()
+    ));
+
+    // Register user
+    app.post("/register")
+        .json(json!({
+            "name": "Sec Tester",
+            "email": "sec-url@example.com",
+            "password": "super-secret-password",
+            "household_name": "Sec URL Home"
+        }))
+        .await
+        .assert_redirect();
+
+    let user = User::first_where(User::email.eq("sec-url@example.com"))
+        .await
+        .unwrap()
+        .expect("user should exist");
+    let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+
+    // 2. Reject javascript: XSS payloads in url and image_url
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "XSS Link",
+            "quantity": 1,
+            "unit_price_minor": 1000,
+            "currency": "USD",
+            "url": "javascript:alert(1)"
+        }))
+        .await
+        .assert_unprocessable();
+
+    app.post("/wishlist/items")
+        .acting_as(&user)
+        .json(json!({
+            "group_id": group.id,
+            "name": "XSS Image",
+            "quantity": 1,
+            "unit_price_minor": 1000,
+            "currency": "USD",
+            "image_url": "data:image/svg+xml,<svg onload=alert(1)>"
+        }))
+        .await
+        .assert_unprocessable();
+
+    // 3. fetch-meta blocks cloud metadata and loopback URLs cleanly
+    let res = app
+        .post("/wishlist/fetch-meta")
+        .acting_as(&user)
+        .json(json!({ "url": "http://169.254.169.254/latest/meta-data/" }))
+        .await;
+    res.assert_ok();
+    res.assert_see("Private or local network URLs cannot be fetched");
+}
