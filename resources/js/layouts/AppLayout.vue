@@ -4,7 +4,7 @@ import type { NavigationMenuItem } from '@nuxt/ui';
 import { useClipboard, useColorMode, useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import HouseholdMenu from '@/components/HouseholdMenu.vue';
-import type { SharedAuth } from '@/types';
+import type { DemoConfig, SharedAuth } from '@/types';
 
 const props = defineProps<{
     title: string;
@@ -15,6 +15,8 @@ const toast = useToast();
 const colorMode = useColorMode();
 const sidebarCollapsed = useLocalStorage('wishflow:sidebar-collapsed', false);
 const { copy: copyPublicUrl, copied: copiedPublicUrl } = useClipboard({ copiedDuring: 2000 });
+
+const demo = computed(() => (page.props.demo as DemoConfig | undefined) ?? null);
 
 const auth = computed(
     () =>
@@ -240,6 +242,16 @@ function logout() {
                 </template>
 
                 <template #body>
+                    <div
+                        v-if="demo?.enabled"
+                        class="border-b border-default bg-primary/10 px-4 py-2 text-center text-xs sm:text-sm text-highlighted flex items-center justify-center gap-2 flex-wrap"
+                    >
+                        <UIcon name="i-lucide-flask-conical" class="size-4 text-primary shrink-0" />
+                        <span>
+                            <strong>Live Demo</strong> — data resets automatically every {{ demo.resetHours ?? 2 }}
+                            hours. Account credentials, avatars, and 2FA are locked.
+                        </span>
+                    </div>
                     <main class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
                         <slot />
                     </main>

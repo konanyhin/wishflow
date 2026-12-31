@@ -34,6 +34,13 @@ export interface SharedAuth {
     availableCurrencies?: string[];
 }
 
+export interface DemoConfig {
+    enabled: boolean;
+    resetHours: number | null;
+    email: string | null;
+    password: string | null;
+}
+
 export interface ExchangeRate {
     id: number;
     household_id: string;

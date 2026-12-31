@@ -4,6 +4,7 @@ use laravel::{Application, inertia, model};
 use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
+use crate::services::demo::scheduled_demo_reset;
 use crate::services::finance::refresh_all_households_rates;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -29,6 +30,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_schedule(|schedule, _| {
             schedule.call(refresh_all_households_rates).daily_at("07:00");
+            schedule.call(scheduled_demo_reset).every_two_hours();
         })
 }
 

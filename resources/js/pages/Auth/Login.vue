@@ -1,20 +1,29 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
+import { useForm, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
+import type { DemoConfig } from '@/types';
 
 const props = defineProps<{
     isFirstRun: boolean;
 }>();
 
+const page = usePage();
+const demo = computed(() => (page.props.demo as DemoConfig | undefined) ?? null);
+
 const form = useForm({
-    email: '',
-    password: '',
+    email: demo.value?.enabled ? (demo.value.email ?? '') : '',
+    password: demo.value?.enabled ? (demo.value.password ?? '') : '',
     remember: true,
 });
 
 function submit() {
     form.post('/login', {
-        onFinish: () => form.reset('password'),
+        onFinish: () => {
+            if (!demo.value?.enabled) {
+                form.reset('password');
+            }
+        },
     });
 }
 </script>
@@ -22,7 +31,17 @@ function submit() {
 <template>
     <AuthLayout title="Sign in to Wishflow" subtitle="Household financial planning & wishlist budgeting">
         <UAlert
-            v-if="props.isFirstRun"
+            v-if="demo?.enabled"
+            color="info"
+            variant="subtle"
+            icon="i-lucide-flask-conical"
+            title="Live Demo"
+            :description="`Explore Wishflow with the pre-filled demo account. Demo data resets automatically every ${demo.resetHours ?? 2} hours.`"
+            class="mb-5"
+        />
+
+        <UAlert
+            v-else-if="props.isFirstRun"
             color="primary"
             variant="subtle"
             icon="i-lucide-sparkles"

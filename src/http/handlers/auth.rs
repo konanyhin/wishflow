@@ -76,6 +76,10 @@ pub async fn register(
     session: Session,
     Valid(form): Valid<RegisterForm>,
 ) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        invalid!(email => "Registration is disabled in the public demo. Sign in with the demo account instead.");
+    }
+
     let is_first_run = User::query().count().await? == 0;
 
     let invited_household = if let Some(ref code) = form.invite_code {
