@@ -3,7 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
-import { CURRENCIES, formatCurrencyLabel } from '@/lib/money';
+import { CURRENCIES, currencyName, formatCurrencyLabel } from '@/lib/money';
 import type { SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -36,6 +36,7 @@ const currencyOptions = computed(() =>
     (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
         label: formatCurrencyLabel(c),
         value: c,
+        name: currencyName(c),
     })),
 );
 
@@ -129,7 +130,18 @@ const items = computed<DropdownMenuItem[][]>(() => [
                         value-key="value"
                         size="md"
                         class="w-full"
-                    />
+                    >
+                        <template #item-label="{ item }">
+                            <span class="inline-flex items-center gap-2.5 min-w-0">
+                                <span
+                                    class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                >
+                                    {{ item.value }}
+                                </span>
+                                <span class="truncate">{{ item.name }}</span>
+                            </span>
+                        </template>
+                    </USelectMenu>
                 </UFormField>
             </form>
         </template>

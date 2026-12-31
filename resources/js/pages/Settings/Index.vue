@@ -2,8 +2,9 @@
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES, formatCurrencyLabel } from '@/lib/money';
+import { CURRENCIES, currencyName, formatCurrencyLabel } from '@/lib/money';
 import type { ExchangeRate, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -203,16 +204,69 @@ function confirmDeleteHousehold() {
     });
 }
 
+const confirmAction = ref<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    confirmColor?: 'primary' | 'error' | 'warning';
+    confirmIcon?: string;
+    run: () => void;
+} | null>(null);
+const confirmLoading = ref(false);
+const confirmModalOpen = computed({
+    get: () => confirmAction.value !== null,
+    set: (open: boolean) => {
+        if (!open) confirmAction.value = null;
+    },
+});
+
+function executeConfirmAction() {
+    confirmAction.value?.run();
+}
+
 function regenerateInvite() {
-    if (confirm('Generate a new invite link? The old link will stop working.')) {
-        router.post('/settings/household/invite/regenerate', {}, { preserveScroll: true });
-    }
+    confirmAction.value = {
+        title: 'Regenerate Invite Link',
+        description:
+            'Generate a new household invite link? The previous link will immediately stop working for new members.',
+        confirmLabel: 'Regenerate',
+        confirmColor: 'primary',
+        confirmIcon: 'i-lucide-refresh-cw',
+        run: () => {
+            confirmLoading.value = true;
+            router.post(
+                '/settings/household/invite/regenerate',
+                {},
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        confirmLoading.value = false;
+                        confirmAction.value = null;
+                    },
+                },
+            );
+        },
+    };
 }
 
 function removeMember(memberId: number, name: string) {
-    if (confirm(`Remove ${name} from this household?`)) {
-        router.delete(`/settings/members/${memberId}`, { preserveScroll: true });
-    }
+    confirmAction.value = {
+        title: 'Remove Household Member',
+        description: `Are you sure you want to remove ${name} from this household? They will lose access to this household immediately.`,
+        confirmLabel: 'Remove Member',
+        confirmColor: 'error',
+        confirmIcon: 'i-lucide-user-minus',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/settings/members/${memberId}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 const newHouseholdOpen = ref(false);
@@ -273,9 +327,23 @@ function addHouseholdCurrency() {
 }
 
 function removeRate(rateId: number, label: string) {
-    if (confirm(`Remove exchange rate ${label} from this household?`)) {
-        router.delete(`/settings/rates/${rateId}`, { preserveScroll: true });
-    }
+    confirmAction.value = {
+        title: 'Remove Exchange Rate',
+        description: `Are you sure you want to remove ${label} from this household?`,
+        confirmLabel: 'Remove',
+        confirmColor: 'error',
+        confirmIcon: 'i-lucide-trash-2',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/settings/rates/${rateId}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 const rateForm = useForm({
@@ -314,9 +382,24 @@ function confirm2fa() {
     });
 }
 function disable2fa() {
-    if (confirm('Disable two-factor authentication?')) {
-        router.delete('/settings/two-factor', { preserveScroll: true });
-    }
+    confirmAction.value = {
+        title: 'Disable Two-Factor Authentication',
+        description:
+            'Are you sure you want to disable TOTP two-factor authentication? Your account will only require your password to sign in.',
+        confirmLabel: 'Disable 2FA',
+        confirmColor: 'error',
+        confirmIcon: 'i-lucide-shield-off',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete('/settings/two-factor', {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
@@ -325,6 +408,7 @@ const availableCurrencyOptions = computed(() =>
     (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
         label: formatCurrencyLabel(c),
         value: c,
+        name: currencyName(c),
     })),
 );
 const addableCurrencyOptions = computed(() => {
@@ -369,7 +453,18 @@ const addableCurrencyOptions = computed(() => {
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
-                                />
+                                >
+                                    <template #item-label="{ item }">
+                                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                            >
+                                                {{ item.value }}
+                                            </span>
+                                            <span class="truncate">{{ item.name }}</span>
+                                        </span>
+                                    </template>
+                                </USelectMenu>
                             </UFormField>
                             <UFormField label="Display">
                                 <USelectMenu
@@ -379,7 +474,18 @@ const addableCurrencyOptions = computed(() => {
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
-                                />
+                                >
+                                    <template #item-label="{ item }">
+                                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                            >
+                                                {{ item.value }}
+                                            </span>
+                                            <span class="truncate">{{ item.name }}</span>
+                                        </span>
+                                    </template>
+                                </USelectMenu>
                             </UFormField>
                             <UFormField label="Secondary">
                                 <USelectMenu
@@ -389,7 +495,18 @@ const addableCurrencyOptions = computed(() => {
                                     size="md"
                                     :disabled="!props.isOwner"
                                     class="w-full"
-                                />
+                                >
+                                    <template #item-label="{ item }">
+                                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                            >
+                                                {{ item.value }}
+                                            </span>
+                                            <span class="truncate">{{ item.name }}</span>
+                                        </span>
+                                    </template>
+                                </USelectMenu>
                             </UFormField>
                         </div>
                         <div v-if="props.isOwner" class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
@@ -525,6 +642,28 @@ const addableCurrencyOptions = computed(() => {
                     </template>
 
                     <div class="space-y-6">
+                        <div
+                            class="rounded-xl border border-default bg-elevated/40 px-4 py-3 flex items-start gap-3 text-xs sm:text-sm text-muted"
+                        >
+                            <UIcon name="i-lucide-info" class="size-4 text-primary shrink-0 mt-0.5" />
+                            <p class="leading-relaxed">
+                                Live mid-market rates are sourced from
+                                <a
+                                    href="https://www.exchangerate-api.com"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="font-medium text-default underline underline-offset-2 hover:text-primary"
+                                >
+                                    ExchangeRate-API Open
+                                </a>
+                                (<span class="font-mono text-xs">open.er-api.com</span>, 160+ ISO currencies), synced
+                                automatically every day at <span class="font-medium text-default">07:00 UTC</span> and
+                                cached for 12 hours. Use <span class="font-medium text-default">Refresh Live</span> for
+                                an immediate fetch; rates marked <span class="font-medium text-default">manual</span>
+                                are never overwritten.
+                            </p>
+                        </div>
+
                         <form
                             v-if="props.isOwner && addableCurrencyOptions.length > 0"
                             class="flex flex-col sm:flex-row sm:items-end gap-3 pb-4 border-b border-default"
@@ -538,7 +677,18 @@ const addableCurrencyOptions = computed(() => {
                                     placeholder="Search 160+ world currencies (e.g. CHF, JPY, CZK)..."
                                     size="md"
                                     class="w-full"
-                                />
+                                >
+                                    <template #item-label="{ item }">
+                                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                            >
+                                                {{ item.value }}
+                                            </span>
+                                            <span class="truncate">{{ item.name }}</span>
+                                        </span>
+                                    </template>
+                                </USelectMenu>
                             </UFormField>
                             <div class="flex justify-end shrink-0">
                                 <UButton
@@ -559,7 +709,7 @@ const addableCurrencyOptions = computed(() => {
                                 :key="r.id"
                                 class="py-3 first:pt-0 flex items-center justify-between gap-3"
                             >
-                                <span class="font-medium text-highlighted">
+                                <span class="font-mono font-medium text-highlighted tracking-tight">
                                     {{ r.base_currency }} → {{ r.quote_currency }}
                                 </span>
                                 <div class="flex items-center gap-2.5">
@@ -971,7 +1121,18 @@ const addableCurrencyOptions = computed(() => {
                             value-key="value"
                             size="md"
                             class="w-full"
-                        />
+                        >
+                            <template #item-label="{ item }">
+                                <span class="inline-flex items-center gap-2.5 min-w-0">
+                                    <span
+                                        class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
+                                    >
+                                        {{ item.value }}
+                                    </span>
+                                    <span class="truncate">{{ item.name }}</span>
+                                </span>
+                            </template>
+                        </USelectMenu>
                     </UFormField>
                     <div class="flex justify-end gap-2 pt-2">
                         <UButton
@@ -1021,5 +1182,16 @@ const addableCurrencyOptions = computed(() => {
                 </div>
             </template>
         </UModal>
+
+        <ConfirmModal
+            v-model:open="confirmModalOpen"
+            :title="confirmAction?.title ?? 'Confirm'"
+            :description="confirmAction?.description ?? ''"
+            :confirm-label="confirmAction?.confirmLabel ?? 'Confirm'"
+            :confirm-color="confirmAction?.confirmColor ?? 'error'"
+            :confirm-icon="confirmAction?.confirmIcon ?? 'i-lucide-trash-2'"
+            :loading="confirmLoading"
+            @confirm="executeConfirmAction"
+        />
     </AppLayout>
 </template>

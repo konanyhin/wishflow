@@ -2,6 +2,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { SavingsAccount, SharedAuth } from '@/types';
@@ -107,10 +108,29 @@ function submitAdjust(sign: 1 | -1) {
     );
 }
 
+const deleteTarget = ref<SavingsAccount | null>(null);
+const deletingAccount = ref(false);
+const deleteModalOpen = computed({
+    get: () => deleteTarget.value !== null,
+    set: (open: boolean) => {
+        if (!open) deleteTarget.value = null;
+    },
+});
+
 function remove(acc: SavingsAccount) {
-    if (confirm(`Delete savings account "${acc.name}"?`)) {
-        router.delete(`/savings/${acc.id}`);
-    }
+    deleteTarget.value = acc;
+}
+
+function confirmDelete() {
+    if (!deleteTarget.value) return;
+    deletingAccount.value = true;
+    router.delete(`/savings/${deleteTarget.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingAccount.value = false;
+            deleteTarget.value = null;
+        },
+    });
 }
 
 const currencyOptions = computed(() =>
@@ -336,5 +356,13 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                 </div>
             </template>
         </UModal>
+        <ConfirmModal
+            v-model:open="deleteModalOpen"
+            title="Delete Savings Account"
+            :description="`Are you sure you want to delete savings account &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
+            confirm-label="Delete"
+            :loading="deletingAccount"
+            @confirm="confirmDelete"
+        />
     </AppLayout>
 </template>

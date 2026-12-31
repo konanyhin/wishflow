@@ -2,7 +2,7 @@ export const CURRENCIES: string[] = ['USD', 'EUR', 'GBP', 'PLN', 'UAH'];
 
 let currencyDisplayNames: Intl.DisplayNames | null | undefined;
 
-export function formatCurrencyLabel(code: string): string {
+export function currencyName(code: string): string {
     const upper = code.toUpperCase();
     try {
         if (currencyDisplayNames === undefined) {
@@ -13,12 +13,18 @@ export function formatCurrencyLabel(code: string): string {
         }
         const name = currencyDisplayNames?.of(upper);
         if (name && name.toUpperCase() !== upper) {
-            return `${upper} — ${name}`;
+            return name;
         }
     } catch {
         // Fallback to plain ISO code
     }
     return upper;
+}
+
+export function formatCurrencyLabel(code: string): string {
+    const upper = code.toUpperCase();
+    const name = currencyName(upper);
+    return name !== upper ? `${upper} — ${name}` : upper;
 }
 
 export function formatMinor(minor: number, currency: string): string {

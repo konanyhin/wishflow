@@ -4,6 +4,7 @@ import type { DropdownMenuItem } from '@nuxt/ui';
 import { useLocalStorage } from '@vueuse/core';
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import SegmentedTabs from '@/components/SegmentedTabs.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -156,10 +157,40 @@ function saveGroup() {
     }
 }
 
+const confirmAction = ref<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    run: () => void;
+} | null>(null);
+const confirmLoading = ref(false);
+const confirmModalOpen = computed({
+    get: () => confirmAction.value !== null,
+    set: (open: boolean) => {
+        if (!open) confirmAction.value = null;
+    },
+});
+
+function executeConfirmAction() {
+    confirmAction.value?.run();
+}
+
 function deleteGroup(group: WishlistGroup) {
-    if (confirm(`Delete group "${group.name}" and all its items?`)) {
-        router.delete(`/wishlist/groups/${group.id}`);
-    }
+    confirmAction.value = {
+        title: 'Delete Wishlist Group',
+        description: `Are you sure you want to delete "${group.name}" and all its items? This action cannot be undone.`,
+        confirmLabel: 'Delete Group',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/wishlist/groups/${group.id}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 // Item modal + URL autofill & image picker
@@ -480,9 +511,21 @@ function reorderItem(item: WishlistItem, direction: 'up' | 'down') {
 }
 
 function deleteItem(item: WishlistItem) {
-    if (confirm(`Remove "${item.name}" from wishlist?`)) {
-        router.delete(`/wishlist/items/${item.id}`);
-    }
+    confirmAction.value = {
+        title: 'Remove Wishlist Item',
+        description: `Are you sure you want to remove "${item.name}" from your wishlist? This action cannot be undone.`,
+        confirmLabel: 'Remove',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/wishlist/items/${item.id}`, {
+                preserveScroll: true,
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
@@ -1022,5 +1065,13 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                 </div>
             </template>
         </UModal>
+        <ConfirmModal
+            v-model:open="confirmModalOpen"
+            :title="confirmAction?.title ?? 'Confirm'"
+            :description="confirmAction?.description ?? ''"
+            :confirm-label="confirmAction?.confirmLabel ?? 'Delete'"
+            :loading="confirmLoading"
+            @confirm="executeConfirmAction"
+        />
     </AppLayout>
 </template>

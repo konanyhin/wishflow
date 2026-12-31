@@ -3,6 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import CashflowItemRow from '@/components/CashflowItemRow.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
@@ -96,10 +97,29 @@ function save() {
     }
 }
 
+const deleteTarget = ref<CashflowItem | null>(null);
+const deletingItem = ref(false);
+const deleteModalOpen = computed({
+    get: () => deleteTarget.value !== null,
+    set: (open: boolean) => {
+        if (!open) deleteTarget.value = null;
+    },
+});
+
 function remove(item: CashflowItem) {
-    if (confirm(`Delete "${item.name}"?`)) {
-        router.delete(`/cashflow/${item.id}`);
-    }
+    deleteTarget.value = item;
+}
+
+function confirmDelete() {
+    if (!deleteTarget.value) return;
+    deletingItem.value = true;
+    router.delete(`/cashflow/${deleteTarget.value.id}`, {
+        preserveScroll: true,
+        onFinish: () => {
+            deletingItem.value = false;
+            deleteTarget.value = null;
+        },
+    });
 }
 
 const currencyOptions = computed(() =>
@@ -350,5 +370,13 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                 </div>
             </template>
         </USlideover>
+        <ConfirmModal
+            v-model:open="deleteModalOpen"
+            title="Delete Cash Flow Item"
+            :description="`Are you sure you want to delete &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
+            confirm-label="Delete"
+            :loading="deletingItem"
+            @confirm="confirmDelete"
+        />
     </AppLayout>
 </template>
