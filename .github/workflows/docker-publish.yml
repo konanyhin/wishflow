@@ -115,8 +115,11 @@ jobs:
 
             - name: Create and push multi-arch manifest
               run: |
-                  docker buildx imagetools create ${{ steps.tags.outputs.args }} \
-                      $(printf 'docker.io/%s@sha256:%s ' "${IMAGE_NAME}" $(ls /tmp/digests))
+                  SOURCES=()
+                  for digest in /tmp/digests/*; do
+                      SOURCES+=("docker.io/${IMAGE_NAME}@sha256:$(basename "$digest")")
+                  done
+                  docker buildx imagetools create ${{ steps.tags.outputs.args }} "${SOURCES[@]}"
 
             - name: Inspect published manifest
               run: docker buildx imagetools inspect "docker.io/${IMAGE_NAME}:latest"
