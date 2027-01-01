@@ -1,6 +1,11 @@
-# Design system
+---
+name: wishflow-design
+description: Wishflow design system — page structure, spacing, type scale, control sizes, radii, dialogs, lists, empty states, and long data. Use when creating, changing, or reviewing any page, layout, component, or style under resources/js/, resources/css/, or the Nuxt UI theme in vite.config.ts.
+---
 
-Wishflow is built from [Nuxt UI](https://ui.nuxt.com) components and Tailwind CSS. Every page follows the rules below, so the same kind of element looks and behaves the same everywhere.
+# Wishflow Design System
+
+Every page follows the rules below, so the same kind of element looks and behaves the same everywhere. Build with Nuxt UI components and Tailwind CSS, and add a component only when Nuxt UI lacks it. For component APIs, see `.agents/skills/nuxt-ui/SKILL.md`.
 
 Shared looks live in the `ui` theme in `vite.config.ts`, and colors in `resources/css/app.css`. Change a rule there, not on one page. Do not pass a prop that only repeats a default, such as `size="md"` or `variant="subtle"` on a badge.
 
