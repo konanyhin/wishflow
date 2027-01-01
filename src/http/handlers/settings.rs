@@ -356,13 +356,16 @@ pub async fn refresh_rates(Authenticated(user): Authenticated<User>, session: Se
     let household = resolve_current_household(&session, &user).await?;
     let count = refresh_household_rates(household.id).await?;
 
-    let msg = if count > 0 {
-        format!("Updated {count} exchange rates")
+    let (color, title) = if count > 0 {
+        ("success", format!("Updated {count} exchange rates"))
     } else {
-        "No automatic rates updated (offline or all rates pinned manually)".to_string()
+        (
+            "warning",
+            "No rates updated. The rates service may be offline, or all rates are set by hand.".to_string(),
+        )
     };
 
-    inertia::flash("toast", json!({ "color": "success", "title": msg }))?;
+    inertia::flash("toast", json!({ "color": color, "title": title }))?;
     Ok(Redirect::back())
 }
 
