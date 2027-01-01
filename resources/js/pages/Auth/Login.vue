@@ -11,7 +11,7 @@ const props = defineProps<{
 const page = usePage();
 const demo = computed(() => (page.props.demo as DemoConfig | undefined) ?? null);
 
-const status = computed(() => page.flash.status as string | undefined);
+const status = computed(() => page.flash.status);
 
 const form = useForm({
     email: demo.value?.enabled ? (demo.value.email ?? '') : '',

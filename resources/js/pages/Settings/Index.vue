@@ -294,7 +294,7 @@ function createResetLink(memberId: number, name: string) {
                 {
                     preserveScroll: true,
                     onSuccess: ({ flash }) => {
-                        const link = flash.resetLink as string | undefined;
+                        const link = flash.resetLink;
                         if (link) {
                             resetLink.value = { name, url: window.location.origin + new URL(link).pathname };
                         }
