@@ -560,7 +560,13 @@ const currencyFields = [
                                 @click="deleteHousehold"
                             />
                         </UTooltip>
-                        <UButton type="submit" form="household-form" :loading="householdForm.processing" label="Save" />
+                        <UButton
+                            type="submit"
+                            form="household-form"
+                            :loading="householdForm.processing"
+                            label="Save"
+                            aria-label="Save Household"
+                        />
                     </template>
                 </SectionCard>
 
@@ -733,7 +739,13 @@ const currencyFields = [
                             />
                         </form>
                         <template #footer>
-                            <UButton type="submit" form="rate-form" :loading="rateForm.processing" label="Save" />
+                            <UButton
+                                type="submit"
+                                form="rate-form"
+                                :loading="rateForm.processing"
+                                label="Save"
+                                aria-label="Save Rate"
+                            />
                         </template>
                     </UCard>
                 </div>
@@ -789,7 +801,13 @@ const currencyFields = [
                         </UFormField>
                     </form>
                     <template #footer>
-                        <UButton type="submit" form="profile-form" :loading="profileForm.processing" label="Save" />
+                        <UButton
+                            type="submit"
+                            form="profile-form"
+                            :loading="profileForm.processing"
+                            label="Save"
+                            aria-label="Save Profile"
+                        />
                     </template>
                 </SectionCard>
 
@@ -832,6 +850,7 @@ const currencyFields = [
                             form="public-profile-form"
                             :loading="publicProfileForm.processing"
                             label="Save"
+                            aria-label="Save Public Gift Wishlist"
                         />
                     </template>
                 </SectionCard>
@@ -877,7 +896,13 @@ const currencyFields = [
                         </UFormField>
                     </form>
                     <template #footer>
-                        <UButton type="submit" form="password-form" :loading="passwordForm.processing" label="Save" />
+                        <UButton
+                            type="submit"
+                            form="password-form"
+                            :loading="passwordForm.processing"
+                            label="Save"
+                            aria-label="Save Password"
+                        />
                     </template>
                 </SectionCard>
 

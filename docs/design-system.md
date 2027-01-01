@@ -45,7 +45,7 @@ Never use an arbitrary font size. The landing page and the public wishlist have 
 - **Row actions**: one `i-lucide-ellipsis-vertical` menu at every screen size, labelled `<Kind> actions for <name>`. A row with a single action shows that action instead.
 - **Collapse**: a `UButton` with `disclosureButton` from `lib/ui.ts` (a chevron that turns when open) and `UCollapsible` for the content.
 - **Dialog**: a title and a description, the form in the body, and the buttons in the footer: Cancel first, the primary action last. Use `UModal` for up to three fields, `USlideover` with `inset` for longer forms, and `ConfirmModal` before anything destructive.
-- **Form in a card**: submit from the card footer with "Save". A destructive button goes on the left of the footer.
+- **Form in a card**: submit from the card footer with "Save". When a page has several, give each an `aria-label` such as "Save Household". A destructive button goes on the left of the footer.
 - **Empty state**: `UEmpty` with an icon, a title, a description, and a soft primary action when there is one. Use `variant="naked"` inside a card.
 - **Optional field**: `hint="Optional"`. Required fields are not marked.
 
