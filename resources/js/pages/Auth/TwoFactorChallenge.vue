@@ -52,7 +52,7 @@ function submit() {
                 </div>
                 <template v-if="form.errors.code" #error="{ error }">
                     {{ error }}
-                    <span class="block text-muted">Each code works only once. If you used it, wait for a new one.</span>
+                    <span class="block text-muted">Each code works only once. Wait for the next one.</span>
                 </template>
             </UFormField>
 
