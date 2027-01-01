@@ -165,19 +165,19 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 @click="detailsOpen = true"
                             />
                         </UTooltip>
-                        <HouseholdUser
-                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
-                            :user-id="props.item.assigned_to_id"
-                            :name="props.item.assigned_to_name"
-                            compact
-                            class="max-w-44"
-                        />
                         <UBadge
                             v-if="props.item.notes"
                             color="neutral"
                             icon="i-lucide-sticky-note"
                             :label="props.item.notes"
                             class="max-w-44 max-sm:hidden"
+                        />
+                        <HouseholdUser
+                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                            :user-id="props.item.assigned_to_id"
+                            :name="props.item.assigned_to_name"
+                            compact
+                            class="max-w-44"
                         />
                         <div v-if="!hasBadges" class="flex min-w-0 items-center gap-1.5 text-sm text-muted">
                             <span class="shrink-0">Added by</span>
@@ -213,94 +213,89 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
 
             <UCollapsible v-model:open="detailsOpen">
                 <template #content>
-                    <!-- Padding, not margin, so that the height animation includes it. -->
-                    <div class="pt-4">
-                        <UCard variant="subtle" :ui="{ body: 'space-y-4 text-sm' }">
-                            <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                                <div class="min-w-0">
-                                    <dt class="text-muted">Unit Price</dt>
-                                    <dd class="mt-1 font-medium text-highlighted tabular-nums wrap-anywhere">
-                                        {{ wrappable(unitPrice) }}
-                                    </dd>
-                                </div>
-                                <div class="min-w-0">
-                                    <dt class="text-muted">Visibility</dt>
-                                    <dd class="mt-1 font-medium text-highlighted">
-                                        {{ props.item.is_public ? 'Public wishlist' : 'Household only' }}
-                                    </dd>
-                                </div>
-                                <div class="min-w-0 max-sm:col-span-2">
-                                    <dt class="text-muted">For</dt>
-                                    <dd class="mt-1 font-medium text-highlighted">
-                                        <HouseholdUser
-                                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
-                                            :user-id="props.item.assigned_to_id"
-                                            :name="props.item.assigned_to_name"
-                                        />
-                                        <template v-else>Anyone</template>
-                                    </dd>
-                                </div>
-                                <div class="min-w-0 max-sm:col-span-2">
-                                    <dt class="text-muted">Added By</dt>
-                                    <dd class="mt-1">
-                                        <HouseholdUser
-                                            :user-id="props.item.added_by_id"
-                                            :name="props.item.added_by_name"
-                                        />
-                                    </dd>
-                                </div>
-                            </dl>
-
-                            <div v-if="props.item.notes">
-                                <p class="text-muted">Notes</p>
-                                <p class="mt-1 whitespace-pre-line text-default wrap-anywhere">
-                                    {{ props.item.notes }}
-                                </p>
+                    <!-- Lines up with the item's name. Padding, not margin, so that the height animation includes it. -->
+                    <div class="space-y-4 ps-9 pt-4 text-sm sm:ps-25">
+                        <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                            <div class="min-w-0">
+                                <dt class="text-muted">Unit Price</dt>
+                                <dd class="mt-1 font-medium text-highlighted tabular-nums wrap-anywhere">
+                                    {{ wrappable(unitPrice) }}
+                                </dd>
                             </div>
-
-                            <div v-if="props.requiredItems.length > 0">
-                                <p class="text-muted">Required Items</p>
-                                <div class="mt-1 flex flex-wrap gap-2">
-                                    <RequiredItemBadge
-                                        v-for="required in props.requiredItems"
-                                        :key="required.item.id"
-                                        :item="required.item"
-                                        :group="required.group"
-                                        :base-currency="props.baseCurrency"
-                                        @locate="emit('locate', $event)"
+                            <div class="min-w-0">
+                                <dt class="text-muted">Visibility</dt>
+                                <dd class="mt-1 font-medium text-highlighted">
+                                    {{ props.item.is_public ? 'Public wishlist' : 'Household only' }}
+                                </dd>
+                            </div>
+                            <div class="min-w-0 max-sm:col-span-2">
+                                <dt class="text-muted">For</dt>
+                                <dd class="mt-1 font-medium text-highlighted">
+                                    <HouseholdUser
+                                        v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                                        :user-id="props.item.assigned_to_id"
+                                        :name="props.item.assigned_to_name"
                                     />
-                                </div>
+                                    <template v-else>Anyone</template>
+                                </dd>
                             </div>
+                            <div class="min-w-0 max-sm:col-span-2">
+                                <dt class="text-muted">Added By</dt>
+                                <dd class="mt-1">
+                                    <HouseholdUser :user-id="props.item.added_by_id" :name="props.item.added_by_name" />
+                                </dd>
+                            </div>
+                        </dl>
 
-                            <div class="flex flex-wrap items-center gap-2">
-                                <UButton
-                                    v-if="props.item.url"
-                                    :href="props.item.url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    size="sm"
-                                    variant="soft"
-                                    trailing-icon="i-lucide-external-link"
-                                    label="View in Store"
-                                />
-                                <UButton
-                                    size="sm"
-                                    variant="outline"
-                                    color="neutral"
-                                    icon="i-lucide-pencil"
-                                    label="Edit"
-                                    @click="emit('edit', props.item)"
-                                />
-                                <UButton
-                                    size="sm"
-                                    variant="outline"
-                                    color="neutral"
-                                    :icon="props.item.is_public ? 'i-lucide-lock' : 'i-lucide-globe'"
-                                    :label="props.item.is_public ? 'Make Private' : 'Make Public'"
-                                    @click="emit('togglePublic', props.item)"
+                        <div v-if="props.item.notes">
+                            <p class="text-muted">Notes</p>
+                            <p class="mt-1 whitespace-pre-line text-default wrap-anywhere">
+                                {{ props.item.notes }}
+                            </p>
+                        </div>
+
+                        <div v-if="props.requiredItems.length > 0">
+                            <p class="text-muted">Required Items</p>
+                            <div class="mt-1 flex flex-wrap gap-2">
+                                <RequiredItemBadge
+                                    v-for="required in props.requiredItems"
+                                    :key="required.item.id"
+                                    :item="required.item"
+                                    :group="required.group"
+                                    :base-currency="props.baseCurrency"
+                                    @locate="emit('locate', $event)"
                                 />
                             </div>
-                        </UCard>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <UButton
+                                v-if="props.item.url"
+                                :href="props.item.url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                size="sm"
+                                variant="soft"
+                                trailing-icon="i-lucide-external-link"
+                                label="View in Store"
+                            />
+                            <UButton
+                                size="sm"
+                                variant="outline"
+                                color="neutral"
+                                icon="i-lucide-pencil"
+                                label="Edit"
+                                @click="emit('edit', props.item)"
+                            />
+                            <UButton
+                                size="sm"
+                                variant="outline"
+                                color="neutral"
+                                :icon="props.item.is_public ? 'i-lucide-lock' : 'i-lucide-globe'"
+                                :label="props.item.is_public ? 'Make Private' : 'Make Public'"
+                                @click="emit('togglePublic', props.item)"
+                            />
+                        </div>
                     </div>
                 </template>
             </UCollapsible>

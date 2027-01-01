@@ -56,7 +56,6 @@ export default defineConfig(({ isSsrBuild }) => ({
                     primary: 'emerald',
                     neutral: 'zinc',
                 },
-                // Surfaces: `outline` is a raised card, `subtle` is an inset panel inside a card.
                 card: {
                     slots: {
                         root: 'rounded-xl',
@@ -66,14 +65,6 @@ export default defineConfig(({ isSsrBuild }) => ({
                     variants: {
                         variant: {
                             outline: { root: 'shadow-xs' },
-                            subtle: {
-                                // A light tint, so primary text on a soft primary fill keeps AA contrast.
-                                root: 'rounded-lg bg-elevated/25',
-                                header: 'sm:px-4',
-                                title: 'text-base',
-                                body: 'sm:p-4',
-                                footer: 'sm:px-4',
-                            },
                         },
                     },
                 },

@@ -710,13 +710,11 @@ const currencyFields = [
                         </div>
                     </div>
 
-                    <UCard
-                        v-if="props.isOwner"
-                        variant="subtle"
-                        :as="{ title: 'h3' }"
-                        title="Pin or Override a Rate"
-                        description="Set a custom exchange rate for this household"
-                    >
+                    <section v-if="props.isOwner" class="space-y-4 border-t border-default pt-6">
+                        <div>
+                            <h3 class="text-base font-semibold text-highlighted">Pin or Override a Rate</h3>
+                            <p class="mt-1 text-sm text-muted">Set a custom exchange rate for this household</p>
+                        </div>
                         <form id="rate-form" class="space-y-4" @submit.prevent="saveRate">
                             <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <UFormField label="From" name="base_currency" :error="rateForm.errors.base_currency">
@@ -739,7 +737,7 @@ const currencyFields = [
                                 description="The daily update will not change it."
                             />
                         </form>
-                        <template #footer>
+                        <div class="flex flex-wrap items-center justify-end gap-2">
                             <UButton
                                 type="submit"
                                 form="rate-form"
@@ -747,8 +745,8 @@ const currencyFields = [
                                 label="Save"
                                 aria-label="Save Rate"
                             />
-                        </template>
-                    </UCard>
+                        </div>
+                    </section>
                 </div>
             </SectionCard>
         </div>
@@ -918,13 +916,13 @@ const currencyFields = [
                             icon="i-lucide-shield-check"
                             title="Two-factor authentication is enabled"
                         />
-                        <UCard
-                            v-if="props.recoveryCodes?.length"
-                            variant="subtle"
-                            :as="{ title: 'h3' }"
-                            title="Recovery Codes"
-                            description="Each code signs you in once if you lose your authenticator app"
-                        >
+                        <section v-if="props.recoveryCodes?.length" class="space-y-4">
+                            <div>
+                                <h3 class="text-base font-semibold text-highlighted">Recovery Codes</h3>
+                                <p class="mt-1 text-sm text-muted">
+                                    Each code signs you in once if you lose your authenticator app
+                                </p>
+                            </div>
                             <div
                                 class="grid grid-cols-2 gap-2 font-mono text-sm text-default transition-[filter] duration-200"
                                 :class="{ 'blur-sm select-none': !showRecoveryCodes }"
@@ -933,7 +931,7 @@ const currencyFields = [
                                     {{ code }}
                                 </span>
                             </div>
-                            <template #footer>
+                            <div class="flex flex-wrap items-center justify-end gap-2">
                                 <UButton
                                     color="neutral"
                                     variant="outline"
@@ -948,8 +946,8 @@ const currencyFields = [
                                     :label="copiedRecoveryCodes ? 'Copied' : 'Copy'"
                                     @click="copyRecoveryCodes(props.recoveryCodes.join('\n'))"
                                 />
-                            </template>
-                        </UCard>
+                            </div>
+                        </section>
                     </div>
 
                     <form

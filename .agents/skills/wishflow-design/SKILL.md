@@ -28,7 +28,7 @@ Shared looks live in the `ui` theme in `vite.config.ts`, and colors in `resource
 | --- | --- |
 | Gaps | 24px (`gap-6`) between sections, 16px (`gap-4`) in card grids and forms, 12px (`gap-3`) between columns of a row, 8px (`gap-2`) between buttons and badges |
 | Controls | 36px (default) everywhere, 28px (`size="sm"`) for actions inside a row and filter pills, `size="xl"` only for calls to action on the landing page. Page-header tabs are 40px |
-| Radius | `rounded-xl` for cards and dialogs, `rounded-lg` for controls, icon tiles, and inset panels, `rounded-md` for badges |
+| Radius | `rounded-xl` for cards and dialogs, `rounded-lg` for controls and icon tiles, `rounded-md` for badges |
 | Borders | `border-default`, `ring-default`, and `divide-default` only |
 | Colors | Semantic only: `primary`, `success`, `warning`, `error`, `info`, `neutral`. No palette classes such as `emerald-500` |
 | Badge colors | `neutral` for facts, `info` for a state the user chose (Excluded, Manual, Paused), `primary` and `success` for positive states, `warning` only when something needs attention |
@@ -48,12 +48,11 @@ Never use an arbitrary font size. The landing page and the public wishlist have 
 
 ## Patterns
 
-- **Section**: `SectionCard` with a title, a description, and optional `#actions` and `#footer`. A panel inside a card is a `UCard` with `variant="subtle"`.
-- **Grid of cards**: goes inside a `SectionCard`, as `subtle` cards. Never place it directly under the stat cards: the two grids read as one.
+- **Section**: `SectionCard` with a title, a description, and optional `#actions` and `#footer`. Never put a card inside a card: separate a second part with `border-t border-default pt-6` and an `h3` in `text-base font-semibold`.
 - **Number at the top of a page**: `StatCard`, always with an icon and a subtitle.
-- **List**: `divide-y divide-default`, with `py-4 first:pt-0 last:pb-0` on each row. Lists that start shortened end with `ShowMoreButton`.
+- **List**: rows in a `SectionCard`, never a grid of cards under the stat cards. Use `divide-y divide-default`, with `py-4 first:pt-0 last:pb-0` on each row. Lists that start shortened end with `ShowMoreButton`.
 - **Row actions**: one `i-lucide-ellipsis-vertical` menu at every screen size, labelled `<Kind> actions for <name>`. A row with a single action shows that action instead.
-- **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. People are round; products and icon tiles are rounded squares. In a select, give each option the same avatar. Never show an email address on a public page.
+- **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. In a line of badges, the person comes last. People are round; products and icon tiles are rounded squares. In a select, give each option the same avatar. Never show an email address on a public page.
 - **Link to another item**: a badge that opens a `UPopover` with the item's basic facts and one button that goes to it, as in `RequiredItemBadge`.
 - **Collapse**: a `UButton` with `disclosureButton` from `lib/ui.ts` (a chevron that turns when open) and `UCollapsible` for the content.
 - **Dialog**: a title and a description, the form in the body, and the buttons in the footer: Cancel first, the primary action last. Use `UModal` for up to three fields, `USlideover` with `inset` for longer forms, and `ConfirmModal` before anything destructive.

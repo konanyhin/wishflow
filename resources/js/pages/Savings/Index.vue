@@ -6,7 +6,7 @@ import ConfirmModal from '@/components/ConfirmModal.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { CURRENCIES, formatMinor, minorToInput, parseToMinor, wrappable } from '@/lib/money';
 import type { SavingsAccount, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -175,6 +175,23 @@ function accountMenuItems(acc: SavingsAccount): DropdownMenuItem[][] {
 function accountTypeLabel(type: SavingsAccount['account_type']): string {
     return typeOptions.find((t) => t.value === type)?.label ?? type;
 }
+
+const accountTypeIcons: Record<SavingsAccount['account_type'], string> = {
+    bank: 'i-lucide-landmark',
+    cash: 'i-lucide-banknote',
+    piggybank: 'i-lucide-piggy-bank',
+    investment: 'i-lucide-trending-up',
+};
+
+function shareOfTotal(acc: SavingsAccount): number {
+    if (props.totalBaseMinor <= 0) return 0;
+    return Math.min(100, Math.max(0, ((acc.base_minor ?? 0) / props.totalBaseMinor) * 100));
+}
+
+function shareLabel(acc: SavingsAccount): string {
+    const share = shareOfTotal(acc);
+    return share > 0 && share < 1 ? '<1% of total' : `${Math.round(share)}% of total`;
+}
 </script>
 
 <template>
@@ -220,58 +237,61 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                 :actions="[{ label: 'Add Account', icon: 'i-lucide-plus', variant: 'soft', onClick: openCreate }]"
             />
 
-            <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <UCard
+            <div v-else class="divide-y divide-default">
+                <div
                     v-for="acc in props.accounts"
                     :key="acc.id"
-                    variant="subtle"
-                    class="flex flex-col"
-                    :ui="{ body: '@container flex-1' }"
+                    class="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
                 >
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <h3 class="truncate text-lg font-semibold text-highlighted" :title="acc.name">
+                    <UAvatar :icon="accountTypeIcons[acc.account_type]" size="lg" class="rounded-lg" />
+
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <div class="flex flex-wrap items-baseline gap-x-3">
+                            <h3
+                                class="min-w-0 flex-1 basis-40 truncate text-base font-medium text-highlighted"
+                                :title="acc.name"
+                            >
                                 {{ acc.name }}
                             </h3>
-                            <div class="mt-1 flex flex-wrap items-center gap-2">
-                                <UBadge color="neutral">{{ accountTypeLabel(acc.account_type) }}</UBadge>
-                                <UBadge v-if="!acc.include_in_total" color="info">Excluded</UBadge>
-                            </div>
+                            <span class="text-base font-semibold text-highlighted tabular-nums">
+                                {{ wrappable(formatMinor(acc.balance_minor, acc.currency)) }}
+                            </span>
                         </div>
+
+                        <div class="flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
+                            <UBadge color="neutral">{{ accountTypeLabel(acc.account_type) }}</UBadge>
+                            <UBadge v-if="!acc.include_in_total" color="info">Excluded</UBadge>
+                            <span v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined">
+                                ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
+                            </span>
+                            <span v-if="acc.include_in_total" class="sm:ms-auto">{{ shareLabel(acc) }}</span>
+                        </div>
+
+                        <UProgress v-if="acc.include_in_total" :model-value="shareOfTotal(acc)" size="sm" />
+                    </div>
+
+                    <div class="-me-1.5 flex shrink-0 items-center gap-1">
+                        <UTooltip text="Deposit / Withdraw">
+                            <UButton
+                                size="sm"
+                                variant="soft"
+                                icon="i-lucide-arrow-left-right"
+                                :aria-label="`Deposit or withdraw: ${acc.name}`"
+                                class="max-sm:hidden"
+                                @click="openAdjust(acc)"
+                            />
+                        </UTooltip>
                         <UDropdownMenu :items="accountMenuItems(acc)">
                             <UButton
                                 size="sm"
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-ellipsis-vertical"
-                                class="-me-1.5 shrink-0"
                                 :aria-label="`Account actions for ${acc.name}`"
                             />
                         </UDropdownMenu>
                     </div>
-
-                    <p
-                        class="mt-4 text-lg/8 font-semibold tracking-tight text-highlighted tabular-nums wrap-anywhere @3xs:text-2xl/8"
-                    >
-                        {{ formatMinor(acc.balance_minor, acc.currency) }}
-                    </p>
-                    <p class="mt-1 text-sm text-muted tabular-nums">
-                        <template v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined">
-                            ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
-                        </template>
-                        <template v-else>In base currency</template>
-                    </p>
-
-                    <template #footer>
-                        <UButton
-                            variant="soft"
-                            block
-                            icon="i-lucide-arrow-left-right"
-                            label="Deposit / Withdraw"
-                            @click="openAdjust(acc)"
-                        />
-                    </template>
-                </UCard>
+                </div>
             </div>
         </SectionCard>
 
