@@ -41,7 +41,7 @@ When using an AI coding agent to help author a change, note it clearly in the Pu
 
 ## Local Quality Checks
 
-Run these before opening or updating a PR:
+Run these before opening or updating a PR. `cargo test` and the end-to-end tests need PostgreSQL running and `DATABASE_URL` set in `.env`:
 
 ```bash
 # Rust formatting, lints, and integration tests
@@ -54,8 +54,10 @@ npm run types:check
 npm run check
 npm run build
 
-# End-to-end and accessibility tests, against a migrated and demo-seeded database
+# End-to-end and accessibility tests, which use the built app and demo data in your local database
 cargo build
+./target/debug/wishflow migrate
+./target/debug/wishflow db:seed demo
 npx playwright install chromium
 npm run test:e2e
 ```
