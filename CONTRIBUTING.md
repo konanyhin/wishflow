@@ -12,7 +12,7 @@ Thank you for contributing to **Wishflow**! We follow **Trunk-Based Development 
    - `refactor/<short-kebab-description>` — code restructuring without behavior changes
    - `docs/<short-kebab-description>` — documentation-only updates
 3. **Open a Pull Request** targeting `main` with a Conventional Commit PR title (e.g. `feat(wishlist): add public user wishlist`).
-4. **Pass all CI checks** (`Commitlint`, `Rust`, `Frontend`).
+4. **Pass all CI checks** (`Commitlint`, `Rust`, `Frontend`, `E2E (Playwright)`, `Docker`).
 5. **Squash and merge** into `main` so each PR lands as a single atomic commit. Delete the branch after merge.
 
 ## Commit Messages (Conventional Commits)
@@ -53,4 +53,13 @@ cargo test
 npm run types:check
 npm run check
 npm run build
+
+# End-to-end and accessibility tests, against a migrated and demo-seeded database
+cargo build
+npx playwright install chromium
+npm run test:e2e
 ```
+
+## Code of Conduct
+
+Everyone taking part in this project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
