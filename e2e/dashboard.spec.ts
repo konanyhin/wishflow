@@ -11,7 +11,7 @@ test.describe('Dashboard & Goal Simulator', () => {
         await expect(page.getByText('Total Saved')).toBeVisible();
         await expect(page.getByText('Remaining to Save')).toBeVisible();
         await expect(page.getByText('Monthly Surplus', { exact: true })).toBeVisible();
-        await expect(page.getByText('Available for savings & goals')).toBeVisible();
+        await expect(page.getByText('For savings & goals')).toBeVisible();
         await expect(page.getByText('Time to Goal')).toBeVisible();
 
         // Currency switcher tabs
@@ -33,7 +33,7 @@ test.describe('Dashboard & Goal Simulator', () => {
         await expect(page.getByRole('dialog')).toHaveCount(0);
 
         // Waterfall & Activity feed expand/collapse
-        const showAllActivity = page.getByRole('button', { name: /show all \(\d+\)/i }).first();
+        const showAllActivity = page.getByRole('button', { name: /show \d+ more/i }).first();
         if (await showAllActivity.isVisible()) {
             await showAllActivity.click();
             await expect(page.getByRole('button', { name: /show less/i }).first()).toBeVisible();

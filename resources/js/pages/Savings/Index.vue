@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { SavingsAccount, SharedAuth } from '@/types';
@@ -18,6 +19,8 @@ const auth = computed(() => page.props.auth as SharedAuth);
 const household = computed(() => auth.value.currentHousehold);
 const baseCurrency = computed(() => household.value?.base_currency ?? 'USD');
 const displayCurrency = computed(() => household.value?.display_currency ?? 'EUR');
+
+const excludedCount = computed(() => props.accounts.filter((acc) => !acc.include_in_total).length);
 
 const modalOpen = ref(false);
 const editingId = ref<string | null>(null);
@@ -174,55 +177,61 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
 </script>
 
 <template>
-    <AppLayout title="Savings">
-        <Head title="Savings" />
-
+    <AppLayout
+        title="Savings"
+        heading="Savings Accounts"
+        description="Keep every balance in one place, in any currency"
+    >
         <template #actions>
-            <UButton size="md" color="primary" icon="i-lucide-plus" label="Add Account" @click="openCreate" />
+            <UButton icon="i-lucide-plus" label="Add Account" @click="openCreate" />
         </template>
 
-        <UCard>
-            <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
-                <div>
-                    <p class="text-sm font-medium text-muted">Total Household Savings</p>
-                    <p class="mt-1.5 text-3xl sm:text-4xl font-semibold tracking-tight tabular-nums text-primary">
-                        {{ formatMinor(props.totalBaseMinor, baseCurrency) }}
-                    </p>
-                </div>
-                <div class="sm:text-right pt-3 sm:pt-0 border-t sm:border-t-0 border-default">
-                    <p class="text-sm font-medium text-muted">Equivalent in {{ displayCurrency }}</p>
-                    <p class="mt-1.5 text-xl sm:text-2xl font-semibold text-highlighted tabular-nums">
-                        {{ formatMinor(props.totalDisplayMinor, displayCurrency) }}
-                    </p>
-                </div>
-            </div>
-        </UCard>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <StatCard
+                label="Total Savings"
+                :value="formatMinor(props.totalBaseMinor, baseCurrency)"
+                subtitle="Funds your wishlist queue"
+                icon="i-lucide-piggy-bank"
+                tone="primary"
+                highlight
+            />
+            <StatCard
+                :label="`Equivalent in ${displayCurrency}`"
+                :value="formatMinor(props.totalDisplayMinor, displayCurrency)"
+                subtitle="At the household rate"
+                icon="i-lucide-arrow-left-right"
+            />
+            <StatCard
+                label="Accounts"
+                :value="String(props.accounts.length)"
+                :subtitle="excludedCount > 0 ? `${excludedCount} excluded from the total` : 'All included in the total'"
+                icon="i-lucide-landmark"
+            />
+        </div>
 
         <UEmpty
             v-if="props.accounts.length === 0"
             icon="i-lucide-piggy-bank"
             title="No savings accounts yet"
             description="Track bank accounts, cash, or savings pots in any currency."
-            :actions="[{ label: 'Add your first account', icon: 'i-lucide-plus', onClick: openCreate }]"
+            :actions="[{ label: 'Add Account', icon: 'i-lucide-plus', variant: 'soft', onClick: openCreate }]"
         />
 
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <UCard
                 v-for="acc in props.accounts"
                 :key="acc.id"
-                class="flex flex-col h-full"
-                :ui="{ body: 'flex-1 flex flex-col' }"
+                class="flex flex-col"
+                :ui="{ body: '@container flex-1' }"
             >
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <h2 class="text-base sm:text-lg font-semibold text-highlighted truncate">{{ acc.name }}</h2>
-                        <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
-                            <UBadge size="sm" color="neutral" variant="subtle">
-                                {{ accountTypeLabel(acc.account_type) }}
-                            </UBadge>
-                            <UBadge v-if="!acc.include_in_total" size="sm" color="warning" variant="subtle">
-                                Excluded
-                            </UBadge>
+                        <h2 class="truncate text-lg font-semibold text-highlighted" :title="acc.name">
+                            {{ acc.name }}
+                        </h2>
+                        <div class="mt-1 flex flex-wrap items-center gap-2">
+                            <UBadge color="neutral">{{ accountTypeLabel(acc.account_type) }}</UBadge>
+                            <UBadge v-if="!acc.include_in_total" color="warning">Excluded</UBadge>
                         </div>
                     </div>
                     <UDropdownMenu :items="accountMenuItems(acc)">
@@ -231,135 +240,102 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                             variant="ghost"
                             color="neutral"
                             icon="i-lucide-ellipsis-vertical"
-                            aria-label="Account actions"
+                            class="-me-1.5 shrink-0"
+                            :aria-label="`Account actions for ${acc.name}`"
                         />
                     </UDropdownMenu>
                 </div>
 
-                <p class="mt-5 text-2xl sm:text-3xl font-semibold tracking-tight text-highlighted tabular-nums">
+                <p
+                    class="mt-4 text-lg/8 font-semibold tracking-tight text-highlighted tabular-nums wrap-anywhere @3xs:text-2xl/8"
+                >
                     {{ formatMinor(acc.balance_minor, acc.currency) }}
                 </p>
-                <p v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined" class="text-sm text-muted mt-1">
-                    ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
+                <p class="mt-1 text-sm text-muted tabular-nums">
+                    <template v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined">
+                        ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
+                    </template>
+                    <template v-else>In base currency</template>
                 </p>
 
-                <div class="mt-auto pt-5">
-                    <div class="pt-4 border-t border-default">
-                        <UButton
-                            size="md"
-                            variant="soft"
-                            color="primary"
-                            block
-                            icon="i-lucide-arrow-left-right"
-                            label="Deposit / Withdraw"
-                            @click="openAdjust(acc)"
-                        />
-                    </div>
-                </div>
+                <template #footer>
+                    <UButton
+                        variant="soft"
+                        block
+                        icon="i-lucide-arrow-left-right"
+                        label="Deposit / Withdraw"
+                        @click="openAdjust(acc)"
+                    />
+                </template>
             </UCard>
         </div>
 
-        <!-- Account Slideover -->
         <USlideover
             v-model:open="modalOpen"
             inset
-            :title="editingId ? 'Edit Savings Account' : 'New Savings Account'"
+            :title="editingId ? 'Edit Savings Account' : 'Add Savings Account'"
             description="Track bank accounts, cash stashes, or investment pots in any supported currency."
         >
             <template #body>
-                <form id="savings-form" class="space-y-5" @submit.prevent="save">
+                <form id="savings-form" class="space-y-4" @submit.prevent="save">
                     <UFormField label="Account Name" name="name" :error="form.errors.name">
-                        <UInput
-                            v-model="form.name"
-                            size="md"
-                            placeholder="e.g. Main Savings, USD Cash"
-                            class="w-full"
-                            required
-                        />
+                        <UInput v-model="form.name" placeholder="e.g. Main Savings, USD Cash" class="w-full" required />
                     </UFormField>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <UFormField label="Balance" name="balance_minor" :error="form.errors.balance_minor">
-                            <UInput
-                                v-model="balanceInput"
-                                type="number"
-                                step="0.01"
-                                size="md"
-                                class="w-full"
-                                required
-                            />
+                            <UInput v-model="balanceInput" type="number" step="0.01" class="w-full" required />
                         </UFormField>
                         <UFormField label="Currency" name="currency" :error="form.errors.currency">
-                            <USelect v-model="form.currency" :items="currencyOptions" size="md" class="w-full" />
+                            <USelect v-model="form.currency" :items="currencyOptions" class="w-full" />
                         </UFormField>
                     </div>
                     <UFormField label="Type" name="account_type" :error="form.errors.account_type">
-                        <USelect v-model="form.account_type" :items="typeOptions" size="md" class="w-full" />
+                        <USelect v-model="form.account_type" :items="typeOptions" class="w-full" />
                     </UFormField>
-                    <USwitch v-model="form.include_in_total" size="md" label="Include in waterfall savings total" />
+                    <USwitch
+                        v-model="form.include_in_total"
+                        label="Include in savings total"
+                        description="Counts toward funding your wishlist queue."
+                    />
                 </form>
             </template>
             <template #footer>
-                <div class="flex justify-end gap-2 w-full">
-                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="modalOpen = false" />
-                    <UButton
-                        type="submit"
-                        form="savings-form"
-                        color="primary"
-                        size="md"
-                        :loading="form.processing"
-                        label="Save"
-                    />
-                </div>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="modalOpen = false" />
+                <UButton type="submit" form="savings-form" :loading="form.processing" label="Save" />
             </template>
         </USlideover>
 
-        <!-- Quick Adjust Modal -->
-        <UModal v-model:open="adjustModalOpen" :title="`Adjust ${adjustTarget?.name ?? ''}`">
+        <UModal
+            v-model:open="adjustModalOpen"
+            title="Deposit / Withdraw"
+            :description="`Change the balance of ${adjustTarget?.name ?? 'this account'}.`"
+        >
             <template #body>
-                <div class="space-y-4">
-                    <UFormField :label="`Amount (${adjustTarget?.currency ?? ''})`">
+                <form id="adjust-form" class="space-y-4" @submit.prevent="submitAdjust(1)">
+                    <UFormField :label="`Amount (${adjustTarget?.currency ?? ''})`" name="delta_minor">
                         <UInput
                             v-model="deltaInput"
                             type="number"
                             step="0.01"
                             min="0"
-                            size="md"
-                            placeholder="100.00"
+                            placeholder="0.00"
                             class="w-full"
                             autofocus
                         />
                     </UFormField>
-                    <div class="flex justify-end gap-2">
-                        <UButton
-                            variant="ghost"
-                            color="neutral"
-                            size="md"
-                            label="Cancel"
-                            @click="adjustModalOpen = false"
-                        />
-                        <UButton
-                            color="error"
-                            variant="soft"
-                            size="md"
-                            icon="i-lucide-minus"
-                            label="Withdraw"
-                            @click="submitAdjust(-1)"
-                        />
-                        <UButton
-                            color="success"
-                            size="md"
-                            icon="i-lucide-plus"
-                            label="Deposit"
-                            @click="submitAdjust(1)"
-                        />
-                    </div>
-                </div>
+                </form>
+            </template>
+            <template #footer>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="adjustModalOpen = false" />
+                <UButton variant="outline" color="neutral" label="Withdraw" @click="submitAdjust(-1)" />
+                <UButton type="submit" form="adjust-form" label="Deposit" />
             </template>
         </UModal>
+
         <ConfirmModal
             v-model:open="deleteModalOpen"
             title="Delete Savings Account"
-            :description="`Are you sure you want to delete savings account &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
+            :description="`Are you sure you want to delete &quot;${deleteTarget?.name ?? ''}&quot;? This action cannot be undone.`"
             confirm-label="Delete"
             :loading="deletingAccount"
             @confirm="confirmDelete"

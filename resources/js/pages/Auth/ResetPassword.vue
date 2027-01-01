@@ -21,26 +21,18 @@ function submit() {
 </script>
 
 <template>
-    <AuthLayout v-if="props.email" title="Choose a new password" subtitle="You'll be signed out on all your devices">
+    <AuthLayout v-if="props.email" title="Choose a New Password" subtitle="You'll be signed out on all your devices">
         <form class="space-y-4" @submit.prevent="submit">
             <UFormField label="Email" name="email">
-                <UInput
-                    :model-value="props.email"
-                    type="email"
-                    autocomplete="username"
-                    size="lg"
-                    class="w-full"
-                    readonly
-                />
+                <UInput :model-value="props.email" type="email" autocomplete="username" class="w-full" readonly />
             </UFormField>
 
-            <UFormField label="New password" name="password" hint="At least 8 characters" :error="form.errors.password">
+            <UFormField label="New Password" name="password" hint="At least 8 characters" :error="form.errors.password">
                 <UInput
                     v-model="form.password"
                     type="password"
                     autocomplete="new-password"
                     minlength="8"
-                    size="lg"
                     class="w-full"
                     required
                     autofocus
@@ -48,7 +40,7 @@ function submit() {
             </UFormField>
 
             <UFormField
-                label="Repeat new password"
+                label="Repeat New Password"
                 name="password_confirmation"
                 :error="form.errors.password_confirmation"
             >
@@ -56,21 +48,20 @@ function submit() {
                     v-model="form.password_confirmation"
                     type="password"
                     autocomplete="new-password"
-                    size="lg"
                     class="w-full"
                     required
                 />
             </UFormField>
 
-            <UButton type="submit" size="lg" block :loading="form.processing" label="Change password" />
+            <UButton type="submit" block :loading="form.processing" label="Change Password" />
         </form>
     </AuthLayout>
 
     <AuthLayout
         v-else
-        title="This link no longer works"
+        title="This Link No Longer Works"
         subtitle="Reset links work once, for 24 hours. Ask whoever sent it for a new one."
     >
-        <UButton to="/login" size="lg" block label="Back to sign in" />
+        <UButton to="/login" block label="Back to Sign In" />
     </AuthLayout>
 </template>

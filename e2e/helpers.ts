@@ -16,5 +16,6 @@ export async function switchHousehold(page: Page, householdName: string) {
     const switcher = page.getByRole('button', { name: /Home Sweet Home|Japan Trip 2027|Maya's Studio/ }).first();
     await switcher.click();
     await page.getByRole('menuitemcheckbox', { name: householdName }).click();
-    await page.waitForLoadState('networkidle');
+    // The switcher shows the new household only once the server has switched.
+    await expect(page.getByRole('button', { name: householdName }).first()).toBeVisible();
 }

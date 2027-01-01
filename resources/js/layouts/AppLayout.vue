@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import type { NavigationMenuItem } from '@nuxt/ui';
-import { useClipboard, useColorMode, useLocalStorage } from '@vueuse/core';
+import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import HouseholdMenu from '@/components/HouseholdMenu.vue';
 import type { DemoConfig, SharedAuth } from '@/types';
 
 const props = defineProps<{
+    /** Page name, as in the sidebar. */
     title: string;
+    heading: string;
+    description: string;
 }>();
 
 const page = usePage();
 const toast = useToast();
-const colorMode = useColorMode();
 const sidebarCollapsed = useLocalStorage('wishflow:sidebar-collapsed', false);
 const { copy: copyPublicUrl, copied: copiedPublicUrl } = useClipboard({ copiedDuring: 2000 });
 
@@ -95,10 +97,6 @@ const navItems = computed<NavigationMenuItem[]>(() => [
     { label: 'Settings', icon: 'i-lucide-settings', to: '/settings', active: page.url.startsWith('/settings') },
 ]);
 
-function toggleTheme() {
-    colorMode.value = colorMode.value === 'dark' ? 'light' : 'dark';
-}
-
 function logout() {
     router.post('/logout');
 }
@@ -106,19 +104,18 @@ function logout() {
 
 <template>
     <UApp>
-        <UDashboardGroup storage="local" storage-key="wishflow-dashboard">
+        <Head :title="props.title" />
+
+        <UDashboardGroup unit="rem" storage="local" storage-key="wishflow-dashboard">
             <UDashboardSidebar
                 id="main"
                 v-model:collapsed="sidebarCollapsed"
                 collapsible
                 resizable
-                :default-size="16"
+                :default-size="15"
                 :min-size="14"
                 :max-size="22"
-                :ui="{
-                    root: 'bg-elevated/40',
-                    content: 'bg-default',
-                }"
+                :ui="{ root: 'bg-elevated/40', content: 'bg-default' }"
             >
                 <template #header="{ collapsed }">
                     <HouseholdMenu :collapsed="collapsed" />
@@ -130,67 +127,37 @@ function logout() {
                         :items="navItems"
                         orientation="vertical"
                         tooltip
-                        :ui="{
-                            list: 'space-y-1',
-                            link: collapsed
-                                ? 'p-2 justify-center rounded-lg'
-                                : 'text-base font-medium py-2.5 px-3 gap-3 rounded-lg',
-                            linkLeadingIcon: 'size-5',
-                        }"
+                        :ui="{ list: 'space-y-1', link: collapsed ? 'p-2 justify-center' : 'px-3 py-2 gap-2' }"
                     />
                 </template>
 
                 <template #footer="{ collapsed }">
-                    <div
-                        class="flex w-full py-1"
-                        :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center justify-between gap-2'"
-                    >
-                        <div v-if="!collapsed" class="flex items-center gap-2.5 min-w-0">
-                            <UAvatar
-                                :src="auth.user?.avatar_url ?? undefined"
-                                :alt="auth.user?.name ?? 'User'"
-                                size="sm"
-                                class="shrink-0"
-                            />
-                            <div class="min-w-0">
-                                <p class="text-sm font-semibold text-highlighted leading-tight truncate">
-                                    {{ auth.user?.name }}
-                                </p>
-                                <p class="text-xs text-muted leading-tight truncate mt-0.5">
-                                    {{ auth.user?.email }}
-                                </p>
-                            </div>
-                        </div>
+                    <div class="flex w-full items-center gap-2 py-2" :class="{ 'flex-col': collapsed }">
                         <UTooltip
-                            v-else
+                            :disabled="!collapsed"
                             :text="auth.user?.name ?? 'Account'"
                             :delay-duration="0"
                             :content="{ side: 'right' }"
                         >
-                            <UAvatar
-                                :src="auth.user?.avatar_url ?? undefined"
-                                :alt="auth.user?.name ?? 'User'"
-                                size="sm"
-                                class="shrink-0"
+                            <UUser
+                                :name="auth.user?.name"
+                                :description="auth.user?.email"
+                                :avatar="{ src: auth.user?.avatar_url ?? undefined }"
+                                :class="collapsed ? '' : 'min-w-0 flex-1'"
+                                :ui="{
+                                    wrapper: collapsed ? 'sr-only' : 'min-w-0',
+                                    name: 'truncate',
+                                    description: 'truncate',
+                                }"
                             />
                         </UTooltip>
-                        <div
-                            class="flex shrink-0"
-                            :class="collapsed ? 'flex-col items-center gap-1.5' : 'items-center gap-1'"
-                        >
+                        <div class="flex shrink-0" :class="{ 'flex-col': collapsed }">
                             <UTooltip
                                 text="Toggle color mode"
                                 :delay-duration="0"
                                 :content="collapsed ? { side: 'right' } : undefined"
                             >
-                                <UButton
-                                    color="neutral"
-                                    variant="ghost"
-                                    size="md"
-                                    :icon="colorMode === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
-                                    aria-label="Toggle theme"
-                                    @click="toggleTheme"
-                                />
+                                <UColorModeButton />
                             </UTooltip>
                             <UTooltip
                                 text="Sign out"
@@ -200,7 +167,6 @@ function logout() {
                                 <UButton
                                     color="neutral"
                                     variant="ghost"
-                                    size="md"
                                     icon="i-lucide-log-out"
                                     aria-label="Sign out"
                                     @click="logout"
@@ -214,49 +180,59 @@ function logout() {
             <UDashboardPanel :ui="{ body: 'bg-elevated/40' }">
                 <template #header>
                     <header>
+                        <!-- The side padding keeps the navbar on the same edges as the centered page content. -->
                         <UDashboardNavbar
                             :title="props.title"
-                            :ui="{ root: 'bg-default', title: 'text-base sm:text-lg font-semibold' }"
+                            :ui="{
+                                root: 'bg-default sm:px-[max(--spacing(6),calc((100%-var(--ui-container))/2))]',
+                                title: 'text-lg max-[22.5rem]:text-base',
+                                right: 'gap-2',
+                            }"
                         >
                             <template #leading>
-                                <UDashboardSidebarCollapse />
+                                <UDashboardSidebarCollapse class="-ms-2" />
                             </template>
                             <template #right>
-                                <div class="flex items-center gap-2 shrink-0">
-                                    <UTooltip
-                                        :text="
-                                            copiedPublicUrl ? 'Copied public wishlist URL' : 'Copy public wishlist URL'
-                                        "
-                                        :kbds="['shift', 'L']"
-                                    >
-                                        <UButton
-                                            size="md"
-                                            color="neutral"
-                                            variant="ghost"
-                                            :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-share-2'"
-                                            aria-label="Copy public wishlist URL"
-                                            @click="copyPublicWishlist"
-                                        />
-                                    </UTooltip>
-                                    <slot name="actions" />
-                                </div>
+                                <UTooltip
+                                    :text="copiedPublicUrl ? 'Copied public wishlist URL' : 'Copy public wishlist URL'"
+                                    :kbds="['shift', 'L']"
+                                >
+                                    <UButton
+                                        color="neutral"
+                                        variant="ghost"
+                                        :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-share-2'"
+                                        aria-label="Copy public wishlist URL"
+                                        class="max-sm:hidden"
+                                        @click="copyPublicWishlist"
+                                    />
+                                </UTooltip>
+                                <slot name="actions" />
                             </template>
                         </UDashboardNavbar>
-                        <div
+                        <UAlert
                             v-if="demo?.enabled"
-                            class="border-b border-default bg-primary/10 px-4 py-2 text-center text-xs sm:text-sm text-highlighted flex items-center justify-center gap-2 flex-wrap"
-                        >
-                            <UIcon name="i-lucide-flask-conical" class="size-4 text-primary shrink-0" />
-                            <span>
-                                <strong>Live Demo</strong> — data resets automatically every {{ demo.resetHours ?? 2 }}
-                                hours. Account credentials, avatars, and 2FA are locked.
-                            </span>
-                        </div>
+                            color="info"
+                            variant="soft"
+                            icon="i-lucide-flask-conical"
+                            title="Live Demo"
+                            :description="`Data resets automatically every ${demo.resetHours ?? 2} hours. Account credentials, avatars, and 2FA are locked.`"
+                            :ui="{
+                                root: 'rounded-none border-b border-default sm:px-[max(--spacing(6),calc((100%-var(--ui-container))/2))]',
+                            }"
+                        />
                     </header>
                 </template>
 
                 <template #body>
-                    <main class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
+                    <main class="mx-auto flex w-full max-w-(--ui-container) flex-col gap-6">
+                        <UPageHeader :as="{ title: 'h2' }" :title="props.heading" :description="props.description">
+                            <div
+                                v-if="$slots.controls"
+                                class="mt-4 min-w-0 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0"
+                            >
+                                <slot name="controls" />
+                            </div>
+                        </UPageHeader>
                         <slot />
                     </main>
                 </template>

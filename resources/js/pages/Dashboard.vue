@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import ActivityFeed from '@/components/ActivityFeed.vue';
-import SegmentedTabs from '@/components/SegmentedTabs.vue';
+import SectionCard from '@/components/SectionCard.vue';
+import ShowMoreButton from '@/components/ShowMoreButton.vue';
 import StatCard from '@/components/StatCard.vue';
 import WaterfallItemRow from '@/components/WaterfallItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -121,29 +122,20 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
 </script>
 
 <template>
-    <AppLayout title="Dashboard">
-        <Head title="Dashboard" />
-
+    <AppLayout
+        title="Dashboard"
+        heading="Financial Overview"
+        description="Track savings, monthly surplus, and your wishlist timeline"
+    >
         <template #actions>
-            <UButton to="/wishlist" size="md" color="primary" icon="i-lucide-plus" label="Add Wish" />
+            <UButton to="/wishlist" icon="i-lucide-plus" label="Add Item" />
         </template>
 
-        <!-- Currency Switcher Bar -->
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-lg sm:text-xl font-semibold text-highlighted tracking-tight">Financial Overview</h2>
-                <p class="text-sm text-muted mt-0.5">Track savings, monthly surplus, and your wishlist timeline</p>
-            </div>
-            <SegmentedTabs
-                :model-value="currencyMode"
-                :items="currencyTabs"
-                size="md"
-                @update:model-value="(val) => (currencyMode = val as 'base' | 'display' | 'secondary')"
-            />
-        </div>
+        <template #controls>
+            <UTabs v-model="currencyMode" :items="currencyTabs" :content="false" />
+        </template>
 
-        <!-- Top KPI Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
                 label="Total Saved"
                 :value="fmt(props.summary.total_saved_minor)"
@@ -168,79 +160,66 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                           ? 'Income matches recurring expenses'
                           : extraMonthlyInput > 0
                             ? 'Includes simulated extra savings'
-                            : 'Available for savings & goals'
+                            : 'For savings & goals'
                 "
-                icon="i-lucide-trending-up"
+                icon="i-lucide-wallet"
                 :tone="simMonthlySurplusMinor < 0 ? 'error' : 'success'"
-                :value-class="simMonthlySurplusMinor < 0 ? 'text-error' : 'text-highlighted'"
+                :highlight="simMonthlySurplusMinor < 0"
             />
             <StatCard
                 label="Time to Goal"
                 :value="simMonthsToGoal === 0 ? 'Funded' : simMonthsToGoal !== null ? `${simMonthsToGoal} mo` : '—'"
-                :subtitle="`Must-have: ${fmt(props.summary.must_have_minor)} (${props.summary.must_have_count})`"
+                :subtitle="`Must Have: ${fmt(props.summary.must_have_minor)} (${props.summary.must_have_count})`"
                 icon="i-lucide-calendar-clock"
                 tone="primary"
             />
         </div>
 
-        <!-- What-If Goal Simulator -->
-        <UCard>
-            <template #header>
-                <div class="flex items-center justify-between gap-3 flex-wrap">
-                    <div>
-                        <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">Goal Simulator</h3>
-                        <p class="text-sm text-muted mt-0.5">
-                            Preview how extra monthly savings or toggling optional goals changes your timeline
-                        </p>
-                    </div>
-                    <UButton
-                        size="sm"
-                        variant="outline"
-                        color="neutral"
-                        icon="i-lucide-pencil"
-                        :label="`Debt: ${fmt(props.summary.debt_minor)}`"
-                        @click="openDebtModal"
-                    />
-                </div>
+        <SectionCard
+            title="Goal Simulator"
+            description="Preview how extra monthly savings or toggling optional goals changes your timeline"
+        >
+            <template #actions>
+                <UButton
+                    variant="outline"
+                    color="neutral"
+                    icon="i-lucide-pencil"
+                    :label="`Debt: ${fmt(props.summary.debt_minor)}`"
+                    @click="openDebtModal"
+                />
             </template>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
-                <div class="flex flex-col sm:flex-row sm:flex-wrap gap-4 sm:gap-6">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div class="space-y-4">
                     <USwitch
                         v-model="includeOptional"
-                        size="md"
                         label="Include optional items"
                         description="Count Optional groups in your total goal"
                     />
                     <USwitch
                         v-model="includeDebt"
-                        size="md"
                         label="Include debt / credit"
                         description="Pay off household debt before goals"
                     />
                 </div>
 
-                <div class="space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-sm font-medium text-default whitespace-nowrap">Extra monthly savings</span>
-                        <div class="flex items-center gap-1.5 ml-auto shrink-0">
-                            <UBadge
-                                size="md"
-                                color="primary"
-                                variant="subtle"
-                                class="tabular-nums font-semibold whitespace-nowrap"
-                            >
-                                +{{ extraMonthlyInput }} {{ props.summary.base_currency }}/mo
-                            </UBadge>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-medium text-default">Extra monthly savings</span>
+                        <!-- As tall as the Reset button, so the slider does not move when it appears. -->
+                        <div class="flex h-7 items-center gap-2">
                             <UButton
                                 v-if="extraMonthlyInput > 0"
-                                size="xs"
+                                size="sm"
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-rotate-ccw"
-                                label="Reset"
+                                aria-label="Reset extra monthly savings"
                                 @click="extraMonthlyInput = 0"
                             />
+                            <UBadge class="tabular-nums">
+                                +{{ extraMonthlyInput }} {{ props.summary.base_currency }}/mo
+                            </UBadge>
                         </div>
                     </div>
                     <USlider
@@ -248,9 +227,7 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                         :min="0"
                         :max="3000"
                         :step="100"
-                        color="primary"
-                        size="md"
-                        class="w-full"
+                        aria-label="Extra monthly savings"
                     />
                     <div class="flex items-center justify-between text-xs text-muted tabular-nums">
                         <span>0 {{ props.summary.base_currency }}</span>
@@ -258,42 +235,34 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                     </div>
                 </div>
             </div>
-        </UCard>
+        </SectionCard>
 
-        <!-- Waterfall Queue + Recent Activity -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <UCard class="lg:col-span-2">
-                <template #header>
-                    <div class="flex items-center justify-between gap-3 flex-wrap">
-                        <div>
-                            <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Waterfall Purchasing Queue
-                            </h3>
-                            <p class="text-sm text-muted mt-0.5">
-                                Savings flow through Must-Have items first, then Optional
-                            </p>
-                        </div>
-                        <UButton
-                            to="/wishlist"
-                            size="sm"
-                            variant="soft"
-                            color="neutral"
-                            trailing-icon="i-lucide-arrow-right"
-                            label="Manage Wishlist"
-                        />
-                    </div>
+        <div class="grid items-start grid-cols-1 gap-6 xl:grid-cols-3">
+            <SectionCard
+                title="Waterfall Purchasing Queue"
+                description="Savings flow through Must Have items first, then Optional"
+                class="xl:col-span-2"
+            >
+                <template #actions>
+                    <UButton
+                        to="/wishlist"
+                        variant="outline"
+                        color="neutral"
+                        trailing-icon="i-lucide-arrow-right"
+                        label="Manage Wishlist"
+                    />
                 </template>
 
                 <UEmpty
                     v-if="simWaterfall.length === 0"
                     variant="naked"
                     icon="i-lucide-sparkles"
-                    title="Your wishlist is empty"
+                    title="Nothing in the queue yet"
                     description="Add items to your wishlist to see how quickly your monthly savings fund each goal."
-                    :actions="[{ label: 'Add your first wish', icon: 'i-lucide-plus', to: '/wishlist' }]"
+                    :actions="[{ label: 'Add Item', icon: 'i-lucide-plus', variant: 'soft', to: '/wishlist' }]"
                 />
 
-                <div v-else>
+                <template v-else>
                     <div class="divide-y divide-default">
                         <WaterfallItemRow
                             v-for="item in visibleWaterfall"
@@ -303,68 +272,41 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                         />
                     </div>
 
-                    <div v-if="hiddenWaterfallCount > 0" class="pt-3 mt-3 border-t border-default flex justify-center">
-                        <UButton
-                            variant="ghost"
-                            color="neutral"
-                            size="sm"
-                            :trailing-icon="showAllWaterfall ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-                            :label="
-                                showAllWaterfall
-                                    ? 'Show less'
-                                    : `Show ${hiddenWaterfallCount} more item${hiddenWaterfallCount === 1 ? '' : 's'}`
-                            "
-                            @click="showAllWaterfall = !showAllWaterfall"
-                        />
-                    </div>
-                </div>
-            </UCard>
-
-            <!-- Recent Activity -->
-            <UCard>
-                <template #header>
-                    <div>
-                        <h3 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                            Household Activity
-                        </h3>
-                        <p class="text-sm text-muted mt-0.5">Recent updates from your household</p>
-                    </div>
+                    <ShowMoreButton v-model="showAllWaterfall" :hidden-count="hiddenWaterfallCount" />
                 </template>
+            </SectionCard>
 
+            <SectionCard title="Household Activity" description="Recent updates from your household">
                 <ActivityFeed :entries="props.recentActivity" />
-            </UCard>
+            </SectionCard>
         </div>
 
-        <!-- Edit Debt Modal -->
-        <UModal v-model:open="debtModalOpen" title="Update Debt / Credit">
+        <UModal
+            v-model:open="debtModalOpen"
+            title="Edit Debt / Credit"
+            description="Debt is added to your goal total while 'Include debt / credit' is on."
+        >
             <template #body>
-                <form class="space-y-4" @submit.prevent="saveDebt">
+                <form id="debt-form" class="space-y-4" @submit.prevent="saveDebt">
                     <UFormField
-                        :label="`Amount (${props.summary.base_currency})`"
-                        description="Enter a positive amount for debt owed. It is added to your goal total when 'Include debt / credit' is enabled."
+                        :label="`Amount Owed (${props.summary.base_currency})`"
                         name="debt_minor"
+                        :error="debtForm.errors.debt_minor"
                     >
                         <UInput
                             v-model="debtInput"
                             type="number"
                             step="0.01"
                             min="0"
-                            size="md"
                             placeholder="0.00"
                             class="w-full"
                         />
                     </UFormField>
-                    <div class="flex justify-end gap-2">
-                        <UButton
-                            variant="ghost"
-                            color="neutral"
-                            size="md"
-                            label="Cancel"
-                            @click="debtModalOpen = false"
-                        />
-                        <UButton type="submit" color="primary" size="md" :loading="debtForm.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="debtModalOpen = false" />
+                <UButton type="submit" form="debt-form" :loading="debtForm.processing" label="Save" />
             </template>
         </UModal>
     </AppLayout>

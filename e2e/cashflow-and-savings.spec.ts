@@ -33,7 +33,8 @@ test.describe('Cash Flow & Savings', () => {
         await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
         await search.fill(expenseName);
         await expect(page.getByText(expenseName)).toBeVisible();
-        await page.getByRole('button', { name: 'Delete entry' }).last().click();
+        await page.getByRole('button', { name: `Entry actions for ${expenseName}` }).click();
+        await page.getByRole('menuitem', { name: 'Delete entry' }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
         await expect(page.getByText(expenseName)).toHaveCount(0);
