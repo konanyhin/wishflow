@@ -72,9 +72,8 @@ function keepCaretAtEnd(event: Event) {
             autocomplete="one-time-code"
             name="totp"
             variant="none"
-            :highlight="false"
             class="absolute inset-0"
-            :ui="{ base: 'size-full text-transparent caret-transparent selection:bg-transparent' }"
+            :ui="{ base: 'size-full ring-0 text-transparent caret-transparent selection:bg-transparent' }"
             required
             autofocus
             @input="syncInput"

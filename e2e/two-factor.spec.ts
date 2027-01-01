@@ -45,6 +45,10 @@ test('Two-factor setup and sign-in take the whole code in one field', async ({ p
         const { violations } = await new AxeBuilder({ page: visitor }).withTags(['wcag2a', 'wcag2aa']).analyze();
         expect(violations).toEqual([]);
 
+        await code.fill('000000');
+        await expect(visitor.getByText('code was invalid')).toBeVisible();
+        await expect(code).toHaveValue('');
+
         await code.fill(authenticatorCode(key));
         await visitor.waitForURL('**/dashboard');
         await context.close();
