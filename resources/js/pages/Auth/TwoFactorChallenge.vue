@@ -1,45 +1,43 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import CodeInput from '@/components/CodeInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 
 const useRecoveryCode = ref(false);
-const pinDigits = ref<(number | undefined)[]>([]);
+const authCode = ref('');
 const recoveryCode = ref('');
 
 const form = useForm({
     code: '',
 });
 
-const joinedPin = computed(() =>
-    pinDigits.value
-        .filter((d): d is number => d !== undefined && d !== null)
-        .map(String)
-        .join(''),
-);
-
 const canSubmit = computed(() =>
-    useRecoveryCode.value ? recoveryCode.value.trim().length > 0 : joinedPin.value.length === 6,
+    useRecoveryCode.value ? recoveryCode.value.trim().length > 0 : authCode.value.length === 6,
 );
 
 function toggleMode() {
     useRecoveryCode.value = !useRecoveryCode.value;
-    pinDigits.value = [];
+    authCode.value = '';
     recoveryCode.value = '';
     form.clearErrors();
 }
 
 function submit() {
     if (!canSubmit.value || form.processing) return;
-    form.code = useRecoveryCode.value ? recoveryCode.value.trim() : joinedPin.value;
+    form.code = useRecoveryCode.value ? recoveryCode.value.trim() : authCode.value;
     form.post('/two-factor-challenge', {
         onFinish: () => {
             form.reset('code');
-            pinDigits.value = [];
+            authCode.value = '';
             recoveryCode.value = '';
         },
     });
 }
+
+watch(authCode, (code) => {
+    if (code.length === 6) submit();
+});
 </script>
 
 <template>
@@ -54,16 +52,7 @@ function submit() {
         <form class="space-y-4" @submit.prevent="submit">
             <UFormField v-if="!useRecoveryCode" label="Authentication Code" name="code" :error="form.errors.code">
                 <div class="flex justify-center">
-                    <UPinInput
-                        v-model="pinDigits"
-                        type="number"
-                        :length="6"
-                        :separator="3"
-                        otp
-                        placeholder="○"
-                        autofocus
-                        @complete="submit"
-                    />
+                    <CodeInput v-model="authCode" :invalid="!!form.errors.code" />
                 </div>
             </UFormField>
 

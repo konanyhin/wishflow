@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { computed, nextTick } from 'vue';
+
+const props = defineProps<{
+    invalid?: boolean;
+}>();
+
+const LENGTH = 6;
+
+const code = defineModel<string>({
+    default: '',
+    set: (value) => value.replace(/\D/g, '').slice(0, LENGTH),
+});
+
+const activeIndex = computed(() => Math.min(code.value.length, LENGTH - 1));
+
+function syncInput(event: Event) {
+    const input = event.target as HTMLInputElement;
+    nextTick(() => {
+        if (input.value !== code.value) input.value = code.value;
+    });
+}
+
+// The boxes only show typing at the end, so keep the caret there unless everything is selected.
+function keepCaretAtEnd(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const end = input.value.length;
+    const allSelected = input.selectionStart === 0 && input.selectionEnd === end;
+    if (!allSelected && input.selectionStart !== end) input.setSelectionRange(end, end);
+}
+</script>
+
+<!-- Six boxes drawn over one real input: password managers and phones don't reliably suggest codes for split inputs. -->
+<template>
+    <div class="group relative inline-flex items-center gap-1.5">
+        <template v-for="index in LENGTH" :key="index">
+            <span
+                aria-hidden="true"
+                class="flex size-9 items-center justify-center rounded-lg bg-default text-base/5 ring ring-inset md:text-sm"
+                :class="[
+                    code[index - 1] ? 'text-highlighted' : 'text-dimmed',
+                    props.invalid ? 'ring-error outline-error/25' : 'ring-accented outline-primary/25',
+                    index - 1 === activeIndex && [
+                        'group-focus-within:outline-3',
+                        !props.invalid && 'group-focus-within:ring-primary',
+                    ],
+                ]"
+                >{{ code[index - 1] ?? '○' }}</span
+            >
+            <span v-if="index === LENGTH / 2" aria-hidden="true" class="text-dimmed">•</span>
+        </template>
+
+        <UInput
+            v-model="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            variant="none"
+            :highlight="false"
+            class="absolute inset-0"
+            :ui="{ base: 'size-full text-transparent caret-transparent selection:bg-transparent' }"
+            required
+            autofocus
+            @input="syncInput"
+            @select="keepCaretAtEnd"
+            @click="keepCaretAtEnd"
+        />
+    </div>
+</template>
