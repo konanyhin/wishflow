@@ -15,3 +15,14 @@
         'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
         monospace;
 }
+
+/* Nuxt UI's light-mode defaults fall short of the WCAG AA 4.5:1 text contrast minimum. */
+:root:not(.dark) {
+    --ui-primary: var(--ui-color-primary-700);
+    --ui-success: var(--ui-color-success-700);
+    --ui-info: var(--ui-color-info-700);
+    --ui-warning: var(--ui-color-warning-800);
+    --ui-error: var(--ui-color-error-700);
+    --ui-text-dimmed: var(--ui-color-neutral-500);
+    --ui-text-muted: var(--ui-color-neutral-600);
+}

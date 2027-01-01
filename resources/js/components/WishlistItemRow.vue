@@ -23,7 +23,9 @@ const allDeps = computed(() => props.item.required_items ?? []);
 const unpurchasedDeps = computed(() => allDeps.value.filter((req) => req.status !== 'purchased'));
 
 const depsTooltip = computed(() =>
-    unpurchasedDeps.value.length > 0 ? `Requires: ${unpurchasedDeps.value.map((r) => r.name).join(', ')}` : '',
+    unpurchasedDeps.value.length > 0
+        ? `Requires ${unpurchasedDeps.value.length}: ${unpurchasedDeps.value.map((r) => r.name).join(', ')}`
+        : '',
 );
 
 const showUnitBreakdown = computed(() => props.item.quantity > 1 || props.item.currency !== props.baseCurrency);
@@ -93,7 +95,8 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                     :color="props.item.status === 'purchased' ? 'success' : 'neutral'"
                     :variant="props.item.status === 'purchased' ? 'solid' : 'outline'"
                     :icon="props.item.status === 'purchased' ? 'i-lucide-check' : 'i-lucide-circle'"
-                    aria-label="Toggle purchased"
+                    :aria-label="`Toggle purchased: ${props.item.name}`"
+                    :aria-pressed="props.item.status === 'purchased'"
                     class="shrink-0"
                     @click="emit('togglePurchased', props.item)"
                 />
@@ -160,7 +163,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                     variant="ghost"
                                     color="neutral"
                                     icon="i-lucide-ellipsis-vertical"
-                                    aria-label="Item actions"
+                                    :aria-label="`Item actions for ${props.item.name}`"
                                 />
                             </UDropdownMenu>
                         </div>
@@ -187,7 +190,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 class="inline-flex items-center gap-1 rounded bg-primary/12 text-emerald-700 dark:text-emerald-300 p-1 md:px-1.5 md:py-0.5 text-xs font-medium shrink-0"
                             >
                                 <UIcon name="i-lucide-globe" class="size-3.5" />
-                                <span class="hidden md:inline">Public</span>
+                                <span class="sr-only md:not-sr-only">Public</span>
                             </span>
                         </UTooltip>
 
@@ -209,7 +212,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             <button
                                 type="button"
                                 class="inline-flex items-center gap-1 rounded bg-elevated text-muted p-1 lg:px-1.5 lg:py-0.5 text-xs font-medium shrink-0 hover:text-highlighted transition-colors"
-                                aria-label="Show item notes"
+                                :aria-label="`Show item notes: ${props.item.notes}`"
                                 @click="detailsOpen = !detailsOpen"
                             >
                                 <UIcon name="i-lucide-file-text" class="size-3.5" />
@@ -223,7 +226,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 class="inline-flex items-center gap-1 rounded bg-elevated text-muted p-1 md:px-1.5 md:py-0.5 text-xs font-medium shrink-0"
                             >
                                 <UIcon name="i-lucide-user" class="size-3.5" />
-                                <span class="hidden md:inline">{{ props.item.assigned_to_name }}</span>
+                                <span class="sr-only md:not-sr-only">{{ props.item.assigned_to_name }}</span>
                             </span>
                         </UTooltip>
 

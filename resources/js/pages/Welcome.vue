@@ -265,7 +265,13 @@ const householdHighlights = [
                                 <span class="size-2.5 rounded-full bg-success/70" />
                                 <span class="ml-1.5 text-xs font-medium text-muted">Household Overview</span>
                             </div>
-                            <UBadge color="primary" variant="subtle" size="xs">Live Waterfall</UBadge>
+                            <UBadge
+                                class="text-emerald-800 dark:text-primary"
+                                color="primary"
+                                variant="subtle"
+                                size="xs"
+                                >Live Waterfall</UBadge
+                            >
                         </div>
 
                         <div class="grid grid-cols-3 gap-2.5">
@@ -391,7 +397,7 @@ const householdHighlights = [
                                         </p>
                                         <div class="flex items-center gap-1.5 mt-0.5">
                                             <span
-                                                class="inline-flex items-center gap-1 rounded bg-primary/15 text-primary px-1.5 py-0.5 text-[11px] font-medium"
+                                                class="inline-flex items-center gap-1 rounded bg-primary/15 text-emerald-800 dark:text-primary px-1.5 py-0.5 text-[11px] font-medium"
                                             >
                                                 <UIcon name="i-lucide-globe" class="size-3" />
                                                 Public
