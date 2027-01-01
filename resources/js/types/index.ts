@@ -181,3 +181,19 @@ export interface ActivityItem {
     user_name: string;
     created_at: string;
 }
+
+export interface ToastMessage {
+    title: string;
+    description?: string;
+    color?: 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral';
+}
+
+declare module '@inertiajs/core' {
+    export interface InertiaConfig {
+        flashDataType: {
+            toast?: ToastMessage;
+            status?: string;
+            resetLink?: string;
+        };
+    }
+}

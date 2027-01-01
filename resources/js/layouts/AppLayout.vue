@@ -62,26 +62,13 @@ defineShortcuts({
 });
 
 watch(
-    () =>
-        (page.props as Record<string, unknown>).flash as
-            | {
-                  toast?: {
-                      title: string;
-                      description?: string;
-                      color?: 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'error' | 'neutral';
-                  };
-              }
-            | undefined,
-    (flash) => {
-        if (flash?.toast?.title) {
-            toast.add({
-                title: flash.toast.title,
-                description: flash.toast.description,
-                color: flash.toast.color ?? 'primary',
-            });
+    () => page.flash.toast,
+    (message) => {
+        if (message) {
+            toast.add({ ...message, color: message.color ?? 'primary' });
         }
     },
-    { immediate: true, deep: true },
+    { immediate: true },
 );
 
 const navItems = computed<NavigationMenuItem[]>(() => [
