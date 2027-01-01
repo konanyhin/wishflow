@@ -53,7 +53,7 @@ Never use an arbitrary font size. The landing page and the public wishlist have 
 - **Number at the top of a page**: `StatCard`, always with an icon and a subtitle.
 - **List**: `divide-y divide-default`, with `py-4 first:pt-0 last:pb-0` on each row. Lists that start shortened end with `ShowMoreButton`.
 - **Row actions**: one `i-lucide-ellipsis-vertical` menu at every screen size, labelled `<Kind> actions for <name>`. A row with a single action shows that action instead.
-- **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. In a select, give each option the same avatar. Never show an email address on a public page.
+- **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. People are round; products and icon tiles are rounded squares. In a select, give each option the same avatar. Never show an email address on a public page.
 - **Link to another item**: a badge that opens a `UPopover` with the item's basic facts and one button that goes to it, as in `RequiredItemBadge`.
 - **Collapse**: a `UButton` with `disclosureButton` from `lib/ui.ts` (a chevron that turns when open) and `UCollapsible` for the content.
 - **Dialog**: a title and a description, the form in the body, and the buttons in the footer: Cancel first, the primary action last. Use `UModal` for up to three fields, `USlideover` with `inset` for longer forms, and `ConfirmModal` before anything destructive.
