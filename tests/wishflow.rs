@@ -1,4 +1,10 @@
-use app::models::{Household, User, WishlistGroup, WishlistItem};
+use app::models::{ExchangeRate, Household, User, WishlistGroup, WishlistItem};
+use app::services::finance::refresh_all_households_rates;
+use app::services::household::create_household_with_defaults;
+use app::services::product_parser::fetch_url_metadata;
+use laravel::http::client;
+use laravel::model::update;
+use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -1015,4 +1021,161 @@ async fn demo_reset_refuses_when_demo_mode_is_disabled(app: Application) {
     let ran = app::services::demo::reset_demo_database().await.unwrap();
     assert!(!ran, "demo reset must not run when DEMO_MODE is disabled");
     assert_eq!(User::query().count().await.unwrap(), 1);
+}
+
+async fn register_owner(app: &Application, name: &str, email: &str) -> User {
+    app.post("/register")
+        .json(json!({
+            "name": name,
+            "email": email,
+            "password": "super-secret-password",
+            "household_name": "Main Home"
+        }))
+        .await
+        .assert_redirect();
+
+    User::first_where(User::email.eq(email.to_lowercase()))
+        .await
+        .unwrap()
+        .expect("user should exist")
+}
+
+#[laravel::test]
+async fn email_is_case_insensitive_for_sign_in_and_registration(app: Application) {
+    let user = register_owner(&app, "Case User", "Case.User@Example.com").await;
+    let household = Household::query().first().await.unwrap().unwrap();
+    app.post("/logout").acting_as(&user).await.assert_redirect();
+
+    app.post("/login")
+        .json(json!({ "email": "Case.User@Example.com", "password": "super-secret-password" }))
+        .await
+        .assert_redirect();
+
+    app.post("/logout").acting_as(&user).await.assert_redirect();
+    app.post("/register")
+        .json(json!({
+            "name": "Duplicate",
+            "email": "CASE.user@example.com",
+            "password": "super-secret-password",
+            "invite_code": household.invite_code
+        }))
+        .await
+        .assert_unprocessable();
+}
+
+#[laravel::test]
+async fn items_cannot_be_assigned_to_or_shown_for_users_outside_the_household(app: Application) {
+    let owner = register_owner(&app, "Owner", "owner@example.com").await;
+    let group = WishlistGroup::query().first().await.unwrap().unwrap();
+
+    let outsider = User::factory().create().await.unwrap();
+    create_household_with_defaults(&outsider, "Other Home", "USD")
+        .await
+        .unwrap();
+    let mut outsider = User::find(outsider.id).await.unwrap().unwrap();
+    update!(outsider {
+        username: Some("outsider".to_string())
+    })
+    .await
+    .unwrap();
+
+    let item = |assigned_to_id: Option<u64>| {
+        json!({
+            "group_id": group.id,
+            "name": "Planted Item",
+            "quantity": 1,
+            "unit_price_minor": 1000,
+            "currency": "USD",
+            "assigned_to_id": assigned_to_id,
+            "is_public": true
+        })
+    };
+
+    app.post("/wishlist/items")
+        .acting_as(&owner)
+        .json(item(Some(outsider.id)))
+        .await
+        .assert_unprocessable();
+    app.post("/wishlist/items")
+        .acting_as(&owner)
+        .json(item(Some(owner.id)))
+        .await
+        .assert_redirect();
+
+    let mut saved = WishlistItem::query().first().await.unwrap().unwrap();
+    app.put(format!("/wishlist/items/{}", saved.id))
+        .acting_as(&owner)
+        .json(item(Some(outsider.id)))
+        .await
+        .assert_unprocessable();
+
+    // Rows planted before the check existed stay hidden, and their household can still edit them
+    update!(saved {
+        assigned_to_id: Some(outsider.id)
+    })
+    .await
+    .unwrap();
+    app.get("/u/outsider").await.assert_ok().assert_dont_see("Planted Item");
+    app.put(format!("/wishlist/items/{}", saved.id))
+        .acting_as(&owner)
+        .json(item(Some(outsider.id)))
+        .await
+        .assert_redirect();
+}
+
+#[laravel::test]
+async fn product_autofill_checks_every_redirect(_app: Application) {
+    let http = client::fake()
+        .with(
+            "93.184.216.34/evil",
+            client::response()
+                .status(302)
+                .header("location", "http://169.254.169.254/latest/meta-data/"),
+        )
+        .with(
+            "93.184.216.34/moved",
+            client::response()
+                .status(301)
+                .header("location", "/shop/product"),
+        )
+        .with(
+            "93.184.216.34/shop/product",
+            r#"<html><head><meta property="og:title" content="Desk Lamp"><meta property="og:image" content="lamp.jpg"></head></html>"#,
+        )
+        .with("93.184.216.34/loop", client::response().status(302).header("location", "/loop"))
+        .prevent_stray_requests();
+
+    let blocked = fetch_url_metadata("http://93.184.216.34/evil").await;
+    assert_eq!(
+        blocked.warning.as_deref(),
+        Some("Private or local network URLs cannot be fetched.")
+    );
+    http.assert_not_sent(|request| request.url().contains("169.254.169.254"));
+
+    let moved = fetch_url_metadata("http://93.184.216.34/moved").await;
+    assert_eq!(moved.title.as_deref(), Some("Desk Lamp"));
+    assert_eq!(moved.images, ["http://93.184.216.34/shop/lamp.jpg"]);
+
+    assert!(fetch_url_metadata("http://93.184.216.34/loop").await.warning.is_some());
+}
+
+#[laravel::test]
+async fn daily_rate_refresh_updates_automatic_rates_and_survives_outages(app: Application) {
+    register_owner(&app, "Owner", "owner@example.com").await;
+    let _http = client::fake().with(
+        "open.er-api.com/*",
+        client::sequence()
+            .push(json!({ "rates": { "USD": 1, "EUR": 0.5, "GBP": 0.25 } }))
+            .when_empty(client::failed_connection()),
+    );
+
+    for _ in ["live rates", "provider outage"] {
+        refresh_all_households_rates().await.unwrap();
+        let rows = ExchangeRate::all().await.unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            let expected = if row.base_currency == "EUR" { 2 } else { 4 };
+            assert_eq!(row.rate, Decimal::from(expected), "{}", row.base_currency);
+        }
+    }
 }

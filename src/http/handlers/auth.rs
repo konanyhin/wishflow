@@ -21,6 +21,7 @@ pub async fn show_login() -> laravel::Result<Page> {
 #[laravel::input]
 #[validate(anyone)]
 pub struct LoginForm {
+    #[transform(lowercase)]
     #[validate(required, email)]
     pub email: String,
     #[validate(required)]
@@ -63,6 +64,7 @@ pub async fn show_register(Query(query): Query<RegisterQuery>) -> laravel::Resul
 pub struct RegisterForm {
     #[validate(required, max_length(120))]
     pub name: String,
+    #[transform(lowercase)]
     #[validate(required, email, unique(User::email))]
     pub email: String,
     #[validate(required, min_length(8))]
@@ -108,7 +110,7 @@ pub async fn register(
     let user = create!(User {
         name: form.name.trim(),
         username: Some(candidate),
-        email: form.email.trim().to_lowercase(),
+        email: form.email.trim(),
         email_verified_at: laravel::now(),
         password: form.password,
     })

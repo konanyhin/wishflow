@@ -96,6 +96,13 @@ pub async fn create_household_with_defaults(
     Ok(household)
 }
 
+pub async fn is_household_member(household_id: Uuid, user_id: u64) -> laravel::Result<bool> {
+    HouseholdMember::query()
+        .filter(HouseholdMember::household_id.eq(household_id) & HouseholdMember::user_id.eq(user_id))
+        .exists()
+        .await
+}
+
 pub async fn user_households(user: &User) -> laravel::Result<Vec<Household>> {
     let memberships = HouseholdMember::query()
         .filter(HouseholdMember::user_id.eq(user.id))
