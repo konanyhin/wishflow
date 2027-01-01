@@ -69,7 +69,7 @@ function submit() {
     <AuthLayout
         v-else
         title="This link no longer works"
-        subtitle="Reset links work once, for 24 hours. Ask the person who runs this server for a new one."
+        subtitle="Reset links work once, for 24 hours. Ask whoever sent it for a new one."
     >
         <UButton to="/login" size="lg" block label="Back to sign in" />
     </AuthLayout>

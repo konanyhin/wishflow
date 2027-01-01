@@ -1,5 +1,7 @@
-use app::models::User;
+use app::models::{Household, HouseholdMember, HouseholdRole, User};
+use app::services::household::create_household_with_defaults;
 use app::services::password_reset::create_reset_link;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -65,5 +67,44 @@ async fn the_server_command_prints_a_reset_link(app: Application) -> laravel::Re
         .assert_successful()
         .assert_output_contains(&format!("/reset-password/{}/", user.id));
     app.command("user:reset-link nobody@example.com").await.assert_failed();
+    Ok(())
+}
+
+async fn add_member(household: &Household) -> laravel::Result<User> {
+    let member = User::factory().create().await?;
+    create!(HouseholdMember {
+        household_id: household.id,
+        user_id: member.id,
+        role: HouseholdRole::Member,
+    })
+    .await?;
+    Ok(member)
+}
+
+#[laravel::test]
+async fn only_owners_can_create_links_and_only_for_their_members(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let household = create_household_with_defaults(&owner, "Home", "USD").await?;
+    let member = add_member(&household).await?;
+    let other_member = add_member(&household).await?;
+    let stranger = User::factory().create().await?;
+    let url = |user: &User| format!("/settings/members/{}/reset-link", user.id);
+
+    app.post(url(&other_member)).acting_as(&member).await.assert_forbidden();
+    app.post(url(&stranger)).acting_as(&owner).await.assert_not_found();
+    app.post(url(&owner)).acting_as(&owner).await.assert_not_found();
+    app.post(url(&member)).await.assert_redirect_to("/login");
+
+    let created = app.post(url(&member)).acting_as(&owner).await;
+    created.assert_redirect();
+    app.get("/settings")
+        .acting_as(&owner)
+        .with_cookies_from(&created)
+        .await
+        .assert_see(&format!(r"\/reset-password\/{}\/", member.id));
+    app.get("/dashboard")
+        .acting_as(&member)
+        .await
+        .assert_see(&format!("Created a password reset link for {}", member.name));
     Ok(())
 }

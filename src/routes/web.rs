@@ -78,6 +78,9 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/households/switch", settings::switch_household);
         route.delete("/settings/households/{id}", settings::destroy_household);
         route.delete("/settings/members/{id}", settings::remove_member);
+        route
+            .post("/settings/members/{id}/reset-link", settings::create_member_reset_link)
+            .middleware(Throttle::per_minute(10).bucket("reset-link"));
         route.post("/settings/currencies", settings::add_currency);
         route.post("/settings/rates", settings::upsert_rate);
         route

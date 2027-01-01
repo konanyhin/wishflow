@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, currencyName, formatCurrencyLabel } from '@/lib/money';
-import type { ExchangeRate, SharedAuth } from '@/types';
+import type { DemoConfig, ExchangeRate, SharedAuth } from '@/types';
 
 const props = defineProps<{
     rates: ExchangeRate[];
@@ -16,6 +16,7 @@ const props = defineProps<{
 
 const page = usePage();
 const auth = computed(() => page.props.auth as SharedAuth);
+const isDemo = computed(() => (page.props.demo as DemoConfig | undefined)?.enabled ?? false);
 const household = computed(() => auth.value.currentHousehold);
 const canDeleteHousehold = computed(() => props.isOwner && auth.value.households.length > 1);
 
@@ -265,6 +266,45 @@ function removeMember(memberId: number, name: string) {
                     confirmAction.value = null;
                 },
             });
+        },
+    };
+}
+
+const resetLink = ref<{ name: string; url: string } | null>(null);
+const resetLinkOpen = computed({
+    get: () => resetLink.value !== null,
+    set: (open: boolean) => {
+        if (!open) resetLink.value = null;
+    },
+});
+const { copy: copyResetLink, copied: copiedResetLink } = useClipboard();
+
+function createResetLink(memberId: number, name: string) {
+    confirmAction.value = {
+        title: 'Reset Password',
+        description: `Create a link that lets ${name} choose a new password? Anyone who has the link can use it, so send it only to them.`,
+        confirmLabel: 'Create Link',
+        confirmColor: 'primary',
+        confirmIcon: 'i-lucide-key-round',
+        run: () => {
+            confirmLoading.value = true;
+            router.post(
+                `/settings/members/${memberId}/reset-link`,
+                {},
+                {
+                    preserveScroll: true,
+                    onSuccess: ({ flash }) => {
+                        const link = flash.resetLink as string | undefined;
+                        if (link) {
+                            resetLink.value = { name, url: window.location.origin + new URL(link).pathname };
+                        }
+                    },
+                    onFinish: () => {
+                        confirmLoading.value = false;
+                        confirmAction.value = null;
+                    },
+                },
+            );
         },
     };
 }
@@ -695,6 +735,19 @@ const addableCurrencyOptions = computed(() => {
                                     >
                                         {{ m.role }}
                                     </UBadge>
+                                    <UTooltip
+                                        v-if="props.isOwner && m.role !== 'owner' && !isDemo"
+                                        text="Reset password"
+                                    >
+                                        <UButton
+                                            size="xs"
+                                            color="neutral"
+                                            variant="ghost"
+                                            icon="i-lucide-key-round"
+                                            :aria-label="`Reset password for ${m.name}`"
+                                            @click="createResetLink(m.id, m.name)"
+                                        />
+                                    </UTooltip>
                                     <UButton
                                         v-if="props.isOwner && m.id !== auth.user?.id"
                                         size="xs"
@@ -1290,6 +1343,30 @@ const addableCurrencyOptions = computed(() => {
                         @click="confirmDeleteHousehold"
                     />
                 </div>
+            </template>
+        </UModal>
+
+        <UModal
+            v-model:open="resetLinkOpen"
+            title="Password Reset Link"
+            :description="`Send this link to ${resetLink?.name ?? ''}. It works once, for 24 hours.`"
+        >
+            <template #body>
+                <UFieldGroup class="w-full">
+                    <UInput
+                        :model-value="resetLink?.url"
+                        aria-label="Password reset link"
+                        readonly
+                        class="flex-1 font-mono text-sm"
+                    />
+                    <UButton
+                        color="neutral"
+                        variant="outline"
+                        :icon="copiedResetLink ? 'i-lucide-check' : 'i-lucide-copy'"
+                        :label="copiedResetLink ? 'Copied' : 'Copy'"
+                        @click="copyResetLink(resetLink?.url ?? '')"
+                    />
+                </UFieldGroup>
             </template>
         </UModal>
 

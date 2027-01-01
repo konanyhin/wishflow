@@ -11,11 +11,12 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, User};
+use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, HouseholdRole, User};
 use crate::services::finance::{get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates};
 use crate::services::household::{
     SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
 };
+use crate::services::password_reset::create_reset_link;
 
 pub async fn index(
     Authenticated(user): Authenticated<User>,
@@ -248,6 +249,44 @@ pub async fn remove_member(
         inertia::flash("toast", json!({ "color": "neutral", "title": "Member removed" }))?;
     }
 
+    Ok(Redirect::back())
+}
+
+pub async fn create_member_reset_link(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(member_user_id): Params<u64>,
+) -> laravel::Result<Redirect> {
+    if crate::services::demo::is_demo_mode() {
+        return demo_blocked_toast("Password resets are disabled in demo mode");
+    }
+
+    let household = resolve_current_household(&session, &user).await?;
+    user.authorize(HouseholdPolicy::manage, &household).await?;
+
+    let Some(membership) = HouseholdMember::query()
+        .filter(
+            HouseholdMember::household_id.eq(household.id)
+                & HouseholdMember::user_id.eq(member_user_id)
+                & HouseholdMember::role.eq(HouseholdRole::Member),
+        )
+        .with(HouseholdMember::user)
+        .first()
+        .await?
+    else {
+        return Err(laravel::abort(404));
+    };
+
+    let link = create_reset_link(&membership.user).await?;
+    record_activity(
+        household.id,
+        user.id,
+        "member.reset_link",
+        format!("Created a password reset link for {}", membership.user.name),
+    )
+    .await;
+
+    inertia::flash("resetLink", link)?;
     Ok(Redirect::back())
 }
 

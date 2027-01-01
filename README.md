@@ -89,13 +89,15 @@ Open `http://localhost:8000/register` to create your first account and household
 
 ### Forgotten passwords
 
-Wishflow never sends email. If someone forgets their password, run this next to your `docker-compose.yml` and send them the link it prints:
+Wishflow never sends email. Household owners can create a reset link for a member in **Settings** and send it to them.
+
+If an owner forgets their password, run this next to your `docker-compose.yml` and send them the link it prints:
 
 ```bash
 docker compose exec app wishflow user:reset-link you@example.com
 ```
 
-The link works once, for 24 hours, and opens at your `APP_URL`, so set that to the address people use to open Wishflow.
+Links work once, for 24 hours. Links from the command open at your `APP_URL`, so set that to the address people use to open Wishflow.
 
 ## Testing
 

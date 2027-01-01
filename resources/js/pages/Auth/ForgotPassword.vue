@@ -5,8 +5,11 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 <template>
     <AuthLayout title="Forgot your password?">
         <div class="space-y-3 text-sm text-muted">
-            <p>Ask the person who runs this Wishflow server for a reset link. It lets you choose a new password.</p>
-            <p>If that's you, run this on the server with your email address, then open the link it prints:</p>
+            <p>Ask your household owner for a reset link. They can create one in Settings, next to your name.</p>
+            <p>
+                If you're the owner, the person who runs this Wishflow server can run this with your email address and
+                send you the link it prints:
+            </p>
             <code class="block rounded-md bg-elevated px-3 py-2 font-mono text-xs text-highlighted break-words">
                 docker compose exec app wishflow user:reset-link you@example.com
             </code>
