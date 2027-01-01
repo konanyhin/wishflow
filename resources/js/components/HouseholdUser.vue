@@ -29,7 +29,7 @@ const member = computed(() =>
         :name="member?.name ?? props.name"
         :description="props.compact ? undefined : member?.email"
         :avatar="{ src: member?.avatar_url ?? undefined }"
-        :size="props.compact ? '2xs' : props.size"
+        :size="props.compact ? 'xs' : props.size"
         :title="member ? `${member.name} (${member.email})` : props.name"
         :ui="props.compact ? { name: 'text-sm font-normal text-muted' } : {}"
         class="min-w-0"

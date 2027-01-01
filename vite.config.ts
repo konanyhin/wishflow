@@ -167,7 +167,20 @@ export default defineConfig(({ isSsrBuild }) => ({
                     compoundVariants: [{ color: 'warning', variant: 'subtle', class: { root: amberTint } }],
                 },
                 avatar: {
-                    variants: { color: { warning: { root: 'not-dark:bg-warning-500/15' } } },
+                    variants: {
+                        color: { warning: { root: 'not-dark:bg-warning-500/15' } },
+                        // Initials take up just over a third of the circle. Icons keep their default size.
+                        size: {
+                            '2xs': { fallback: 'text-[8px]' },
+                            xs: { fallback: 'text-[9px]' },
+                            sm: { fallback: 'text-[10px]' },
+                            md: { fallback: 'text-xs' },
+                            lg: { fallback: 'text-sm' },
+                            xl: { fallback: 'text-sm' },
+                            '2xl': { fallback: 'text-base' },
+                            '3xl': { fallback: 'text-lg' },
+                        },
+                    },
                 },
                 user: {
                     slots: { wrapper: 'min-w-0', name: 'truncate', description: 'truncate' },
