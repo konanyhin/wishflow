@@ -74,7 +74,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             variant="ghost"
                             color="neutral"
                             icon="i-lucide-pencil"
-                            aria-label="Edit entry"
+                            :aria-label="`Edit entry ${props.item.name}`"
                             @click="emit('edit', props.item)"
                         />
                         <UButton
@@ -82,7 +82,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             variant="ghost"
                             color="error"
                             icon="i-lucide-trash-2"
-                            aria-label="Delete entry"
+                            :aria-label="`Delete entry ${props.item.name}`"
                             @click="emit('delete', props.item)"
                         />
                     </div>
@@ -94,7 +94,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 variant="ghost"
                                 color="neutral"
                                 icon="i-lucide-ellipsis-vertical"
-                                aria-label="Entry actions"
+                                :aria-label="`Entry actions for ${props.item.name}`"
                             />
                         </UDropdownMenu>
                     </div>

@@ -116,7 +116,7 @@ const requiredSummary = (item: PublicWishlistItem): string =>
                                     {{ sortedItems.length }}
                                     {{ sortedItems.length === 1 ? 'gift idea' : 'gift ideas' }}
                                 </UBadge>
-                                <span class="hidden sm:inline text-xs text-dimmed">
+                                <span class="hidden sm:inline text-xs text-muted">
                                     Click any card for full notes &amp; details
                                 </span>
                             </div>
@@ -149,7 +149,7 @@ const requiredSummary = (item: PublicWishlistItem): string =>
                                 <button
                                     type="button"
                                     class="relative aspect-[16/10] w-full rounded-lg bg-elevated border border-default overflow-hidden flex items-center justify-center shrink-0 mb-3.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                    :aria-label="`Inspect details for ${item.name}`"
+                                    :aria-label="`Inspect details for ${item.name}${item.quantity > 1 ? ` ×${item.quantity}` : ''}`"
                                     @click="openDetails(item)"
                                 >
                                     <img

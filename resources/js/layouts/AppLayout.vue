@@ -213,42 +213,46 @@ function logout() {
 
             <UDashboardPanel :ui="{ body: 'bg-elevated/40' }">
                 <template #header>
-                    <UDashboardNavbar
-                        :title="props.title"
-                        :ui="{ root: 'bg-default', title: 'text-base sm:text-lg font-semibold' }"
-                    >
-                        <template #leading>
-                            <UDashboardSidebarCollapse />
-                        </template>
-                        <template #right>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <UTooltip
-                                    :text="copiedPublicUrl ? 'Copied public wishlist URL' : 'Copy public wishlist URL'"
-                                    :kbds="['shift', 'L']"
-                                >
-                                    <UButton
-                                        size="md"
-                                        color="neutral"
-                                        variant="ghost"
-                                        :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-share-2'"
-                                        aria-label="Copy public wishlist URL"
-                                        @click="copyPublicWishlist"
-                                    />
-                                </UTooltip>
-                                <slot name="actions" />
-                            </div>
-                        </template>
-                    </UDashboardNavbar>
-                    <div
-                        v-if="demo?.enabled"
-                        class="border-b border-default bg-primary/10 px-4 py-2 text-center text-xs sm:text-sm text-highlighted flex items-center justify-center gap-2 flex-wrap"
-                    >
-                        <UIcon name="i-lucide-flask-conical" class="size-4 text-primary shrink-0" />
-                        <span>
-                            <strong>Live Demo</strong> — data resets automatically every {{ demo.resetHours ?? 2 }}
-                            hours. Account credentials, avatars, and 2FA are locked.
-                        </span>
-                    </div>
+                    <header>
+                        <UDashboardNavbar
+                            :title="props.title"
+                            :ui="{ root: 'bg-default', title: 'text-base sm:text-lg font-semibold' }"
+                        >
+                            <template #leading>
+                                <UDashboardSidebarCollapse />
+                            </template>
+                            <template #right>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <UTooltip
+                                        :text="
+                                            copiedPublicUrl ? 'Copied public wishlist URL' : 'Copy public wishlist URL'
+                                        "
+                                        :kbds="['shift', 'L']"
+                                    >
+                                        <UButton
+                                            size="md"
+                                            color="neutral"
+                                            variant="ghost"
+                                            :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-share-2'"
+                                            aria-label="Copy public wishlist URL"
+                                            @click="copyPublicWishlist"
+                                        />
+                                    </UTooltip>
+                                    <slot name="actions" />
+                                </div>
+                            </template>
+                        </UDashboardNavbar>
+                        <div
+                            v-if="demo?.enabled"
+                            class="border-b border-default bg-primary/10 px-4 py-2 text-center text-xs sm:text-sm text-highlighted flex items-center justify-center gap-2 flex-wrap"
+                        >
+                            <UIcon name="i-lucide-flask-conical" class="size-4 text-primary shrink-0" />
+                            <span>
+                                <strong>Live Demo</strong> — data resets automatically every {{ demo.resetHours ?? 2 }}
+                                hours. Account credentials, avatars, and 2FA are locked.
+                            </span>
+                        </div>
+                    </header>
                 </template>
 
                 <template #body>

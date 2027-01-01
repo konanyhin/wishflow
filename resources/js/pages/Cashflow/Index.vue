@@ -402,6 +402,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                                     size="md"
                                     icon="i-lucide-search"
                                     placeholder="Search expenses..."
+                                    aria-label="Search expenses"
                                     class="flex-1 min-w-0"
                                 />
                                 <div class="flex items-center gap-2 shrink-0">
@@ -409,12 +410,14 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                                         v-if="hasPausedExpenses"
                                         v-model="expenseStatus"
                                         :items="expenseStatusOptions"
+                                        aria-label="Filter expenses by status"
                                         size="md"
                                         class="w-36"
                                     />
                                     <USelect
                                         v-model="expenseSort"
                                         :items="expenseSortOptions"
+                                        aria-label="Sort expenses"
                                         icon="i-lucide-arrow-up-down"
                                         size="md"
                                         class="flex-1 sm:w-52"
@@ -527,7 +530,7 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                     </UFormField>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <UFormField label="Amount" name="amount_minor">
+                        <UFormField label="Amount" name="amount_minor" :error="form.errors.amount_minor">
                             <UInput
                                 v-model="amountInput"
                                 type="number"
@@ -539,15 +542,15 @@ const mobileAddMenuItems = computed<DropdownMenuItem[][]>(() => [
                                 required
                             />
                         </UFormField>
-                        <UFormField label="Currency" name="currency">
+                        <UFormField label="Currency" name="currency" :error="form.errors.currency">
                             <USelect v-model="form.currency" :items="currencyOptions" size="md" class="w-full" />
                         </UFormField>
-                        <UFormField label="Frequency" name="frequency">
+                        <UFormField label="Frequency" name="frequency" :error="form.errors.frequency">
                             <USelect v-model="form.frequency" :items="frequencyOptions" size="md" class="w-full" />
                         </UFormField>
                     </div>
 
-                    <UFormField label="Category (optional)" name="category">
+                    <UFormField label="Category (optional)" name="category" :error="form.errors.category">
                         <UInput
                             v-model="form.category"
                             size="md"

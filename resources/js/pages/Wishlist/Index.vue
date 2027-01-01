@@ -44,15 +44,30 @@ useSortable(groupsContainer, orderedGroups, {
     onUpdate: (evt) => {
         if (evt.oldIndex === undefined || evt.newIndex === undefined || evt.oldIndex === evt.newIndex) return;
         moveArrayElement(orderedGroups, evt.oldIndex, evt.newIndex, evt);
-        nextTick(() => {
-            router.post(
-                '/wishlist/groups/reorder',
-                { group_ids: orderedGroups.value.map((g) => g.id) },
-                { preserveScroll: true },
-            );
-        });
+        nextTick(saveGroupOrder);
     },
 });
+
+function saveGroupOrder() {
+    router.post(
+        '/wishlist/groups/reorder',
+        { group_ids: orderedGroups.value.map((g) => g.id) },
+        { preserveScroll: true },
+    );
+}
+
+const reorderAnnouncement = ref('');
+
+function moveGroup(group: WishlistGroup, offset: -1 | 1) {
+    const next = [...orderedGroups.value];
+    const from = next.findIndex((g) => g.id === group.id);
+    const to = from + offset;
+    if (from === -1 || to < 0 || to >= next.length) return;
+    next.splice(to, 0, ...next.splice(from, 1));
+    orderedGroups.value = next;
+    reorderAnnouncement.value = `${group.name} moved to position ${to + 1} of ${next.length}`;
+    saveGroupOrder();
+}
 
 // Collapsible group state (default collapsed on first visit; persisted in browser localStorage via VueUse)
 const collapsedGroups = useLocalStorage<Record<string, boolean>>('wishflow:wishlist:collapsed-groups', {});
@@ -568,6 +583,20 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
         ],
         [
             {
+                label: 'Move up',
+                icon: 'i-lucide-arrow-up',
+                disabled: orderedGroups.value[0]?.id === group.id,
+                onSelect: () => moveGroup(group, -1),
+            },
+            {
+                label: 'Move down',
+                icon: 'i-lucide-arrow-down',
+                disabled: orderedGroups.value.at(-1)?.id === group.id,
+                onSelect: () => moveGroup(group, 1),
+            },
+        ],
+        [
+            {
                 label: 'Delete group',
                 icon: 'i-lucide-trash-2',
                 color: 'error',
@@ -611,6 +640,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                 size="md"
                 icon="i-lucide-search"
                 placeholder="Search wishlist items..."
+                aria-label="Search wishlist items"
                 class="w-full sm:w-80"
             />
             <div class="flex items-center justify-between sm:justify-end gap-2">
@@ -646,6 +676,8 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
             </div>
         </div>
 
+        <p class="sr-only" role="status">{{ reorderAnnouncement }}</p>
+
         <!-- Grouped Sections -->
         <div ref="groupsContainer" class="space-y-5">
             <UCard
@@ -660,7 +692,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                 <span
                                     class="group-drag-handle inline-flex items-center justify-center p-1 -ml-1 rounded text-muted hover:text-highlighted cursor-grab active:cursor-grabbing shrink-0"
                                     title="Drag to reorder group"
-                                    aria-label="Drag to reorder group"
+                                    aria-hidden="true"
                                 >
                                     <UIcon name="i-lucide-grip-vertical" class="size-4" />
                                 </span>
@@ -731,7 +763,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                         variant="ghost"
                                         color="neutral"
                                         icon="i-lucide-ellipsis-vertical"
-                                        aria-label="Group actions"
+                                        :aria-label="`Group actions for ${group.name}`"
                                     />
                                 </UDropdownMenu>
                             </div>
@@ -796,10 +828,10 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                             required
                         />
                     </UFormField>
-                    <UFormField label="Priority" name="priority">
+                    <UFormField label="Priority" name="priority" :error="groupForm.errors.priority">
                         <USelect v-model="groupForm.priority" :items="priorityOptions" class="w-full" />
                     </UFormField>
-                    <UFormField label="Target Date (optional)" name="target_date">
+                    <UFormField label="Target Date (optional)" name="target_date" :error="groupForm.errors.target_date">
                         <UInput v-model="groupForm.target_date" type="date" class="w-full" />
                     </UFormField>
                     <div class="flex justify-end gap-2">
@@ -823,7 +855,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                     <div class="space-y-4">
                         <p class="text-xs font-semibold uppercase tracking-wide text-muted">Product &amp; Pricing</p>
 
-                        <UFormField label="Product URL (optional)" name="url">
+                        <UFormField label="Product URL (optional)" name="url" :error="itemForm.errors.url">
                             <UFieldGroup class="w-full">
                                 <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
                                 <UButton
@@ -853,7 +885,11 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         </UFormField>
 
                         <div class="grid grid-cols-3 gap-3">
-                            <UFormField label="Unit Price" name="unit_price_minor">
+                            <UFormField
+                                label="Unit Price"
+                                name="unit_price_minor"
+                                :error="itemForm.errors.unit_price_minor"
+                            >
                                 <UInput
                                     v-model="priceInput"
                                     type="number"
@@ -864,10 +900,10 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     required
                                 />
                             </UFormField>
-                            <UFormField label="Currency" name="currency">
+                            <UFormField label="Currency" name="currency" :error="itemForm.errors.currency">
                                 <USelect v-model="itemForm.currency" :items="currencyOptions" class="w-full" />
                             </UFormField>
-                            <UFormField label="Qty" name="quantity">
+                            <UFormField label="Qty" name="quantity" :error="itemForm.errors.quantity">
                                 <UInput
                                     v-model.number="itemForm.quantity"
                                     type="number"
@@ -879,7 +915,11 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                             </UFormField>
                         </div>
 
-                        <UFormField label="Product Image (optional)" name="image_url">
+                        <UFormField
+                            label="Product Image (optional)"
+                            name="image_url"
+                            :error="itemForm.errors.image_url"
+                        >
                             <div class="space-y-2.5">
                                 <UFieldGroup class="w-full">
                                     <UInput
@@ -919,9 +959,11 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     </p>
                                     <div class="grid grid-cols-5 gap-2 max-h-40 overflow-y-auto p-0.5">
                                         <button
-                                            v-for="img in visibleCandidateImages"
+                                            v-for="(img, index) in visibleCandidateImages"
                                             :key="img"
                                             type="button"
+                                            :aria-label="`Use image ${index + 1}`"
+                                            :aria-pressed="itemForm.image_url.trim() === img"
                                             class="relative aspect-square rounded-lg overflow-hidden border bg-elevated transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                             :class="
                                                 itemForm.image_url.trim() === img
@@ -959,10 +1001,14 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         </p>
 
                         <div class="grid grid-cols-2 gap-3">
-                            <UFormField label="Group" name="group_id">
+                            <UFormField label="Group" name="group_id" :error="itemForm.errors.group_id">
                                 <USelect v-model="itemForm.group_id" :items="groupOptions" class="w-full" />
                             </UFormField>
-                            <UFormField label="For Member" name="assigned_to_id">
+                            <UFormField
+                                label="For Member"
+                                name="assigned_to_id"
+                                :error="itemForm.errors.assigned_to_id"
+                            >
                                 <USelect v-model="itemForm.assigned_to_id" :items="memberOptions" class="w-full" />
                             </UFormField>
                         </div>
@@ -990,7 +1036,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                     <div class="space-y-4">
                         <p class="text-xs font-semibold uppercase tracking-wide text-muted">Notes &amp; Visibility</p>
 
-                        <UFormField label="Notes (optional)" name="notes">
+                        <UFormField label="Notes (optional)" name="notes" :error="itemForm.errors.notes">
                             <UTextarea
                                 v-model="itemForm.notes"
                                 :rows="2"

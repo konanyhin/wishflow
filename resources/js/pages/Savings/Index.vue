@@ -215,7 +215,7 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
             >
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-semibold text-highlighted truncate">{{ acc.name }}</h3>
+                        <h2 class="text-base sm:text-lg font-semibold text-highlighted truncate">{{ acc.name }}</h2>
                         <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
                             <UBadge size="sm" color="neutral" variant="subtle">
                                 {{ accountTypeLabel(acc.account_type) }}
@@ -278,7 +278,7 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                         />
                     </UFormField>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <UFormField label="Balance" name="balance_minor">
+                        <UFormField label="Balance" name="balance_minor" :error="form.errors.balance_minor">
                             <UInput
                                 v-model="balanceInput"
                                 type="number"
@@ -288,11 +288,11 @@ function accountTypeLabel(type: SavingsAccount['account_type']): string {
                                 required
                             />
                         </UFormField>
-                        <UFormField label="Currency" name="currency">
+                        <UFormField label="Currency" name="currency" :error="form.errors.currency">
                             <USelect v-model="form.currency" :items="currencyOptions" size="md" class="w-full" />
                         </UFormField>
                     </div>
-                    <UFormField label="Type" name="account_type">
+                    <UFormField label="Type" name="account_type" :error="form.errors.account_type">
                         <USelect v-model="form.account_type" :items="typeOptions" size="md" class="w-full" />
                     </UFormField>
                     <USwitch v-model="form.include_in_total" size="md" label="Include in waterfall savings total" />

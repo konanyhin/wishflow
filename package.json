@@ -29,6 +29,7 @@
         "vue": "^3.5.48"
     },
     "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.3.0",
         "@playwright/test": "^1.66.1",

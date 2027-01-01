@@ -639,7 +639,13 @@ const addableCurrencyOptions = computed(() => {
                     <div class="space-y-4">
                         <div class="flex items-center gap-2">
                             <UFieldGroup class="flex-1 min-w-0">
-                                <UInput :model-value="inviteUrl" readonly size="md" class="flex-1 font-mono text-sm" />
+                                <UInput
+                                    :model-value="inviteUrl"
+                                    aria-label="Invite link"
+                                    readonly
+                                    size="md"
+                                    class="flex-1 font-mono text-sm"
+                                />
                                 <UButton
                                     size="md"
                                     color="neutral"
@@ -1006,6 +1012,7 @@ const addableCurrencyOptions = computed(() => {
                             <UFieldGroup class="w-full">
                                 <UInput
                                     :model-value="publicWishlistUrl"
+                                    aria-label="Public wishlist link"
                                     readonly
                                     size="md"
                                     class="flex-1 font-mono text-sm"
