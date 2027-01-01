@@ -36,6 +36,8 @@ test('Two-factor setup and sign-in take the whole code in one field', async ({ p
         const code = visitor.getByLabel('Authentication Code');
         await expect(code).toHaveCount(1);
         await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+        // Bitwarden in Firefox finds the field only by this name.
+        await expect(code).toHaveAttribute('name', 'totp');
         await expect(code).toBeFocused();
 
         await visitor.keyboard.type('12a3');

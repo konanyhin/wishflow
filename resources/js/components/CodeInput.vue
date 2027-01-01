@@ -36,7 +36,8 @@ function keepCaretAtEnd(event: Event) {
 }
 </script>
 
-<!-- Six boxes drawn over one real input: password managers and phones don't reliably suggest codes for split inputs. -->
+<!-- Six boxes drawn over one real input: password managers and phones don't reliably suggest codes for split inputs.
+     The name matters too: Firefox hides `one-time-code` from Bitwarden, which then goes by the name. -->
 <template>
     <div class="group relative inline-flex items-center gap-1.5">
         <template v-for="index in LENGTH" :key="index">
@@ -61,6 +62,7 @@ function keepCaretAtEnd(event: Event) {
             type="text"
             inputmode="numeric"
             autocomplete="one-time-code"
+            name="totp"
             variant="none"
             :highlight="false"
             class="absolute inset-0"
