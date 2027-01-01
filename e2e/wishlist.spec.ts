@@ -62,3 +62,19 @@ test.describe('Wishlist management', () => {
         await expect(page.getByText(groupName)).toHaveCount(0);
     });
 });
+
+test('a required item shows where it is and leads to it', async ({ page }) => {
+    await loginAsDemo(page);
+    await page.goto('/wishlist');
+    await page.getByRole('button', { name: 'Living Room Refresh', exact: true }).click();
+    await page.getByRole('button', { name: 'Dolby Atmos Soundbar', exact: true }).click();
+
+    await page.getByRole('button', { name: '65" OLED TV', exact: true }).last().click();
+    const popover = page.getByRole('dialog');
+    await expect(popover).toContainText('Living Room Refresh');
+    await expect(popover).toContainText('Planned');
+
+    await popover.getByRole('button', { name: 'Show in Wishlist' }).click();
+    await expect(popover).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '65" OLED TV', exact: true }).first()).toBeFocused();
+});

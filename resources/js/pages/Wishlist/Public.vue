@@ -69,7 +69,7 @@ const openDetails = (item: PublicWishlistItem) => {
 
         <UContainer class="space-y-6 py-8 sm:py-12">
             <div class="text-center">
-                <UAvatar icon="i-lucide-gift" color="primary" size="3xl" class="rounded-lg" />
+                <UAvatar :alt="props.ownerName" color="primary" size="3xl" />
                 <h1
                     class="mt-4 text-2xl font-semibold tracking-tight text-pretty sm:text-3xl text-highlighted wrap-anywhere"
                 >

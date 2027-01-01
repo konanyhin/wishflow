@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTimeAgo } from '@vueuse/core';
 import { computed, ref } from 'vue';
+import HouseholdUser from '@/components/HouseholdUser.vue';
 import ShowMoreButton from '@/components/ShowMoreButton.vue';
 import type { ActivityItem } from '@/types';
 
@@ -78,7 +79,7 @@ function exactTime(iso: string): string {
                         {{ entry.summary }}
                     </p>
                     <div class="mt-1 flex items-center gap-2 text-sm text-muted">
-                        <span class="truncate">{{ entry.user_name }}</span>
+                        <HouseholdUser :user-id="entry.user_id" :name="entry.user_name" compact />
                         <span aria-hidden="true">·</span>
                         <UTooltip :text="exactTime(entry.created_at)">
                             <time :datetime="entry.created_at" class="whitespace-nowrap">

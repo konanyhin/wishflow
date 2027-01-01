@@ -57,6 +57,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
                 "id": a.id,
                 "action": a.action,
                 "summary": a.summary,
+                "user_id": a.user_id,
                 "user_name": a.user.name,
                 "created_at": a.created_at,
             })

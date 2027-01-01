@@ -25,6 +25,9 @@ const emit = defineEmits<{
 
 <template>
     <UModal v-model:open="open" :title="props.title" :description="props.description">
+        <template v-if="$slots.default" #body>
+            <slot />
+        </template>
         <template #footer>
             <UButton variant="ghost" color="neutral" label="Cancel" @click="open = false" />
             <UButton

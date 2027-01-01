@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
-import { useLocalStorage } from '@vueuse/core';
+import { useLocalStorage, useTimeoutFn } from '@vueuse/core';
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
@@ -110,6 +110,40 @@ const filteredItemsByGroup = computed(() => {
     }
     return map;
 });
+
+const itemsById = computed(() => new Map(props.items.map((i) => [i.id, i])));
+const groupsById = computed(() => new Map(props.groups.map((g) => [g.id, g])));
+
+function requiredItemsOf(item: WishlistItem) {
+    return item.required_item_ids.flatMap((id) => {
+        const required = itemsById.value.get(id);
+        return required ? [{ item: required, group: groupsById.value.get(required.group_id) }] : [];
+    });
+}
+
+// Opens the item's group, clears any filter that hides it, and scrolls to it.
+const locatedItemId = ref<string | null>(null);
+const { start: clearLocatedItem } = useTimeoutFn(() => (locatedItemId.value = null), 2500, { immediate: false });
+const { start: scrollToLocatedItem } = useTimeoutFn(
+    () => {
+        const row = document.getElementById(`item-${locatedItemId.value}`);
+        row?.scrollIntoView({ block: 'center' });
+        row?.querySelector<HTMLElement>('[data-item-name]')?.focus({ preventScroll: true });
+        clearLocatedItem();
+    },
+    250, // after the group has finished opening
+    { immediate: false },
+);
+
+function locateItem(item: WishlistItem) {
+    if (!filteredItemsByGroup.value.get(item.group_id)?.includes(item)) {
+        search.value = '';
+        if (statusFilter.value !== 'all' && statusFilter.value !== item.status) statusFilter.value = 'all';
+    }
+    if (isGroupCollapsed(item.group_id)) toggleGroupCollapsed(item.group_id);
+    locatedItemId.value = item.id;
+    scrollToLocatedItem();
+}
 
 const visibleItemCount = computed(() =>
     [...filteredItemsByGroup.value.values()].reduce((count, items) => count + items.length, 0),
@@ -561,9 +595,15 @@ const priorityOptions = [
     { label: 'Optional', value: 'optional' },
 ];
 const memberOptions = computed(() => [
-    { label: 'Anyone / Household', value: null },
-    ...auth.value.members.map((m) => ({ label: m.name, value: m.id })),
+    { label: 'Anyone / Household', value: null, icon: 'i-lucide-users' },
+    ...auth.value.members.map((m) => ({
+        label: m.name,
+        description: m.email,
+        value: m.id,
+        avatar: { src: m.avatar_url ?? undefined, alt: m.name },
+    })),
 ]);
+const assignee = computed(() => auth.value.members.find((m) => m.id === itemForm.assigned_to_id));
 const groupOptions = computed(() => props.groups.map((g) => ({ label: g.name, value: g.id })));
 const savingsOptions = computed(() => [
     { label: 'Do not deduct from savings', value: 'none' },
@@ -790,12 +830,15 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     v-for="item in filteredItemsByGroup.get(group.id)"
                                     :key="item.id"
                                     :item="item"
+                                    :required-items="requiredItemsOf(item)"
+                                    :highlighted="item.id === locatedItemId"
                                     :base-currency="baseCurrency"
                                     @toggle-purchased="handleTogglePurchased"
                                     @toggle-public="togglePublic"
                                     @reorder="reorderItem"
                                     @edit="openEditItem"
                                     @delete="deleteItem"
+                                    @locate="locateItem"
                                 />
                             </div>
                         </div>
@@ -1002,7 +1045,17 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                 name="assigned_to_id"
                                 :error="itemForm.errors.assigned_to_id"
                             >
-                                <USelect v-model="itemForm.assigned_to_id" :items="memberOptions" class="w-full" />
+                                <USelect
+                                    v-model="itemForm.assigned_to_id"
+                                    :items="memberOptions"
+                                    :icon="assignee ? undefined : 'i-lucide-users'"
+                                    :avatar="
+                                        assignee
+                                            ? { src: assignee.avatar_url ?? undefined, alt: assignee.name }
+                                            : undefined
+                                    "
+                                    class="w-full"
+                                />
                             </UFormField>
                         </div>
 

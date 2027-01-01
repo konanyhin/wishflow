@@ -72,7 +72,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                     <UBadge v-if="props.item.category" color="neutral" class="max-w-full" :title="props.item.category">
                         <span class="truncate">{{ props.item.category }}</span>
                     </UBadge>
-                    <UBadge v-if="!props.item.is_active" color="warning">Paused</UBadge>
+                    <UBadge v-if="!props.item.is_active" color="info">Paused</UBadge>
                     <span>
                         {{ frequencyLabel }}
                         <template v-if="showOriginalRate">

@@ -5,6 +5,7 @@ import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import CopyField from '@/components/CopyField.vue';
+import HouseholdUser from '@/components/HouseholdUser.vue';
 import CreateHouseholdModal from '@/components/CreateHouseholdModal.vue';
 import CurrencySelect from '@/components/CurrencySelect.vue';
 import SectionCard from '@/components/SectionCard.vue';
@@ -200,6 +201,7 @@ const confirmAction = ref<{
     confirmLabel: string;
     confirmColor?: 'primary' | 'error' | 'warning';
     confirmIcon?: string;
+    member?: { id: number; name: string };
     run: () => void;
 } | null>(null);
 const confirmLoading = ref(false);
@@ -260,6 +262,7 @@ function regenerateInvite() {
 
 function removeMember(memberId: number, name: string) {
     confirmAction.value = {
+        member: { id: memberId, name },
         title: 'Remove Household Member',
         description: `Are you sure you want to remove ${name} from this household? They will lose access to this household immediately.`,
         confirmLabel: 'Remove Member',
@@ -278,7 +281,7 @@ function removeMember(memberId: number, name: string) {
     };
 }
 
-const resetLink = ref<{ name: string; url: string } | null>(null);
+const resetLink = ref<{ id: number; name: string; url: string } | null>(null);
 const resetLinkOpen = computed({
     get: () => resetLink.value !== null,
     set: (open: boolean) => {
@@ -288,6 +291,7 @@ const resetLinkOpen = computed({
 
 function createResetLink(memberId: number, name: string) {
     confirmAction.value = {
+        member: { id: memberId, name },
         title: 'Reset Password',
         description: `Create a link that lets ${name} choose a new password? Anyone who has the link can use it, so send it only to them.`,
         confirmLabel: 'Create Link',
@@ -303,7 +307,11 @@ function createResetLink(memberId: number, name: string) {
                     onSuccess: ({ flash }) => {
                         const link = flash.resetLink;
                         if (link) {
-                            resetLink.value = { name, url: window.location.origin + new URL(link).pathname };
+                            resetLink.value = {
+                                id: memberId,
+                                name,
+                                url: window.location.origin + new URL(link).pathname,
+                            };
                         }
                     },
                     onFinish: () => {
@@ -594,14 +602,7 @@ const currencyFields = [
                                 :key="m.id"
                                 class="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
                             >
-                                <UUser
-                                    :name="m.name"
-                                    :description="m.email"
-                                    :avatar="{ src: m.avatar_url ?? undefined }"
-                                    size="xl"
-                                    class="min-w-0 flex-1"
-                                    :ui="{ wrapper: 'min-w-0', name: 'truncate', description: 'truncate' }"
-                                />
+                                <HouseholdUser :user-id="m.id" :name="m.name" size="xl" class="flex-1" />
                                 <UBadge
                                     :color="m.role === 'owner' ? 'primary' : 'neutral'"
                                     :label="m.role === 'owner' ? 'Owner' : 'Member'"
@@ -692,7 +693,7 @@ const currencyFields = [
                             </span>
                             <span class="text-base font-semibold text-highlighted tabular-nums">{{ r.rate }}</span>
                             <UBadge
-                                :color="r.is_manual ? 'warning' : 'neutral'"
+                                :color="r.is_manual ? 'info' : 'neutral'"
                                 :label="r.is_manual ? 'Manual' : 'Auto'"
                                 class="w-16 justify-center"
                             />
@@ -1020,7 +1021,10 @@ const currencyFields = [
             :description="`Send this link to ${resetLink?.name ?? ''}. It works once, for 24 hours.`"
         >
             <template #body>
-                <CopyField :value="resetLink?.url ?? ''" label="Password reset link" />
+                <div class="space-y-4">
+                    <HouseholdUser v-if="resetLink" :user-id="resetLink.id" :name="resetLink.name" size="xl" />
+                    <CopyField :value="resetLink?.url ?? ''" label="Password reset link" />
+                </div>
             </template>
             <template #footer>
                 <UButton variant="ghost" color="neutral" label="Close" @click="resetLinkOpen = false" />
@@ -1036,6 +1040,10 @@ const currencyFields = [
             :confirm-icon="confirmAction?.confirmIcon ?? 'i-lucide-trash-2'"
             :loading="confirmLoading"
             @confirm="executeConfirmAction"
-        />
+        >
+            <template v-if="confirmAction?.member" #default>
+                <HouseholdUser :user-id="confirmAction.member.id" :name="confirmAction.member.name" size="xl" />
+            </template>
+        </ConfirmModal>
     </AppLayout>
 </template>

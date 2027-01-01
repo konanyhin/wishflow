@@ -5,6 +5,9 @@ import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+// The light theme's warning colour is dark enough for text, but turns brown as a tint.
+const amberTint = 'not-dark:bg-warning-500/15 not-dark:ring-warning-500/40';
+
 export default defineConfig(({ isSsrBuild }) => ({
     lint: {
         ignorePatterns: [
@@ -114,8 +117,8 @@ export default defineConfig(({ isSsrBuild }) => ({
                 tabs: {
                     variants: {
                         size: {
-                            // 28px trigger + 8px list padding = the 36px height of every other control.
-                            md: { trigger: 'px-3 py-1' },
+                            // The tabs stand alone, so they are taller than a button: a 32px pill on a 40px track.
+                            md: { trigger: 'px-4 py-1.5', leadingIcon: 'size-4' },
                         },
                     },
                 },
@@ -161,12 +164,20 @@ export default defineConfig(({ isSsrBuild }) => ({
                 },
                 alert: {
                     slots: { description: 'opacity-100' },
+                    compoundVariants: [{ color: 'warning', variant: 'subtle', class: { root: amberTint } }],
+                },
+                avatar: {
+                    variants: { color: { warning: { root: 'not-dark:bg-warning-500/15' } } },
+                },
+                user: {
+                    slots: { wrapper: 'min-w-0', name: 'truncate', description: 'truncate' },
                 },
                 pinInput: {
                     slots: { base: 'rounded-lg' },
                     variants: { size: { md: { base: 'size-9' } } },
                 },
                 badge: {
+                    compoundVariants: [{ color: 'warning', variant: 'subtle', class: amberTint }],
                     defaultVariants: {
                         variant: 'subtle',
                     },

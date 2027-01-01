@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { ContextMenuItem, DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
+import HouseholdUser from '@/components/HouseholdUser.vue';
+import RequiredItemBadge from '@/components/RequiredItemBadge.vue';
 import { formatMinor, wrappable } from '@/lib/money';
 import { disclosureButton } from '@/lib/ui';
-import type { WishlistItem } from '@/types';
+import type { WishlistGroup, WishlistItem } from '@/types';
 
 const props = defineProps<{
     item: WishlistItem;
+    requiredItems: { item: WishlistItem; group?: WishlistGroup }[];
+    highlighted?: boolean;
     baseCurrency: string;
 }>();
 
@@ -16,16 +20,16 @@ const emit = defineEmits<{
     reorder: [item: WishlistItem, direction: 'up' | 'down'];
     edit: [item: WishlistItem];
     delete: [item: WishlistItem];
+    locate: [item: WishlistItem];
 }>();
 
 const detailsOpen = ref(false);
 
-const allDeps = computed(() => props.item.required_items ?? []);
-const unpurchasedDeps = computed(() => allDeps.value.filter((req) => req.status !== 'purchased'));
+const unpurchasedDeps = computed(() => props.requiredItems.filter(({ item }) => item.status !== 'purchased'));
 
 const depsTooltip = computed(() =>
     unpurchasedDeps.value.length > 0
-        ? `Requires ${unpurchasedDeps.value.length}: ${unpurchasedDeps.value.map((r) => r.name).join(', ')}`
+        ? `Requires ${unpurchasedDeps.value.length}: ${unpurchasedDeps.value.map(({ item }) => item.name).join(', ')}`
         : '',
 );
 
@@ -39,17 +43,11 @@ const hasBadges = computed(
         Boolean(props.item.assigned_to_name || props.item.notes),
 );
 
-const facts = computed(() => [
-    {
-        label: 'Unit Price',
-        value:
-            formatMinor(props.item.unit_price_minor, props.item.currency) +
-            (props.item.quantity > 1 ? ` × ${props.item.quantity}` : ''),
-    },
-    { label: 'For', value: props.item.assigned_to_name ?? 'Anyone' },
-    { label: 'Added By', value: props.item.added_by_name },
-    { label: 'Visibility', value: props.item.is_public ? 'Public wishlist' : 'Household only' },
-]);
+const unitPrice = computed(
+    () =>
+        formatMinor(props.item.unit_price_minor, props.item.currency) +
+        (props.item.quantity > 1 ? ` × ${props.item.quantity}` : ''),
+);
 
 const menuItems = computed<DropdownMenuItem[][]>(() => [
     [
@@ -107,7 +105,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
 
 <template>
     <UContextMenu :items="contextItems">
-        <div class="py-4 first:pt-0 last:pb-0">
+        <div :id="`item-${props.item.id}`" class="py-4 first:pt-0 last:pb-0">
             <div class="flex items-center gap-2 sm:gap-3">
                 <UButton
                     size="sm"
@@ -136,9 +134,11 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             type="button"
                             class="min-w-0 flex-1 basis-40 rounded-sm text-left text-base font-medium transition-colors hover:text-primary"
                             :class="[
-                                isPurchased ? 'text-muted line-through' : 'text-highlighted',
+                                isPurchased && 'line-through',
+                                props.highlighted ? 'text-primary' : isPurchased ? 'text-muted' : 'text-highlighted',
                                 detailsOpen ? 'wrap-anywhere' : 'truncate',
                             ]"
+                            data-item-name
                             :title="props.item.name"
                             :aria-expanded="detailsOpen"
                             @click="detailsOpen = !detailsOpen"
@@ -165,11 +165,11 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 @click="detailsOpen = true"
                             />
                         </UTooltip>
-                        <UBadge
-                            v-if="props.item.assigned_to_name"
-                            color="neutral"
-                            icon="i-lucide-user"
-                            :label="props.item.assigned_to_name"
+                        <HouseholdUser
+                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                            :user-id="props.item.assigned_to_id"
+                            :name="props.item.assigned_to_name"
+                            compact
                             class="max-w-44"
                         />
                         <UBadge
@@ -179,9 +179,10 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             :label="props.item.notes"
                             class="max-w-44 max-sm:hidden"
                         />
-                        <span v-if="!hasBadges" class="truncate text-sm text-muted">
-                            Added by {{ props.item.added_by_name }}
-                        </span>
+                        <div v-if="!hasBadges" class="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+                            <span class="shrink-0">Added by</span>
+                            <HouseholdUser :user-id="props.item.added_by_id" :name="props.item.added_by_name" compact />
+                        </div>
                     </div>
                 </div>
 
@@ -215,11 +216,37 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                     <!-- Padding, not margin, so that the height animation includes it. -->
                     <div class="pt-4">
                         <UCard variant="subtle" :ui="{ body: 'space-y-4 text-sm' }">
-                            <dl class="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-4">
-                                <div v-for="fact in facts" :key="fact.label" class="min-w-0">
-                                    <dt class="text-muted">{{ fact.label }}</dt>
+                            <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                                <div class="min-w-0">
+                                    <dt class="text-muted">Unit Price</dt>
                                     <dd class="mt-1 font-medium text-highlighted tabular-nums wrap-anywhere">
-                                        {{ fact.value }}
+                                        {{ wrappable(unitPrice) }}
+                                    </dd>
+                                </div>
+                                <div class="min-w-0">
+                                    <dt class="text-muted">Visibility</dt>
+                                    <dd class="mt-1 font-medium text-highlighted">
+                                        {{ props.item.is_public ? 'Public wishlist' : 'Household only' }}
+                                    </dd>
+                                </div>
+                                <div class="min-w-0 max-sm:col-span-2">
+                                    <dt class="text-muted">For</dt>
+                                    <dd class="mt-1 font-medium text-highlighted">
+                                        <HouseholdUser
+                                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                                            :user-id="props.item.assigned_to_id"
+                                            :name="props.item.assigned_to_name"
+                                        />
+                                        <template v-else>Anyone</template>
+                                    </dd>
+                                </div>
+                                <div class="min-w-0 max-sm:col-span-2">
+                                    <dt class="text-muted">Added By</dt>
+                                    <dd class="mt-1">
+                                        <HouseholdUser
+                                            :user-id="props.item.added_by_id"
+                                            :name="props.item.added_by_name"
+                                        />
                                     </dd>
                                 </div>
                             </dl>
@@ -231,16 +258,16 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 </p>
                             </div>
 
-                            <div v-if="allDeps.length > 0">
+                            <div v-if="props.requiredItems.length > 0">
                                 <p class="text-muted">Required Items</p>
                                 <div class="mt-1 flex flex-wrap gap-2">
-                                    <UBadge
-                                        v-for="req in allDeps"
-                                        :key="req.id"
-                                        :color="req.status === 'purchased' ? 'success' : 'warning'"
-                                        :icon="req.status === 'purchased' ? 'i-lucide-check' : 'i-lucide-link-2'"
-                                        :label="req.name"
-                                        class="max-w-full"
+                                    <RequiredItemBadge
+                                        v-for="required in props.requiredItems"
+                                        :key="required.item.id"
+                                        :item="required.item"
+                                        :group="required.group"
+                                        :base-currency="props.baseCurrency"
+                                        @locate="emit('locate', $event)"
                                     />
                                 </div>
                             </div>
