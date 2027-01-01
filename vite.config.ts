@@ -54,6 +54,7 @@ export default defineConfig(({ isSsrBuild }) => ({
             ui: {
                 colors: {
                     primary: 'emerald',
+                    secondary: 'violet',
                     neutral: 'zinc',
                 },
                 card: {

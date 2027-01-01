@@ -68,11 +68,9 @@ function onCloseAutoFocus(event: Event) {
                     </div>
                     <div class="flex items-center justify-between gap-4">
                         <dt class="shrink-0 text-muted">Status</dt>
-                        <dd>
-                            <UBadge
-                                :color="props.item.status === 'purchased' ? 'success' : 'neutral'"
-                                :label="props.item.status === 'purchased' ? 'Purchased' : 'Planned'"
-                            />
+                        <dd class="font-medium text-highlighted">
+                            <UBadge v-if="props.item.status === 'purchased'" color="success" label="Purchased" />
+                            <template v-else>Planned</template>
                         </dd>
                     </div>
                     <div v-if="props.item.quantity > 1" class="flex items-center justify-between gap-4">

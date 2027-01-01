@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ButtonProps, NavigationMenuItem, PageFeatureProps } from '@nuxt/ui';
 import { computed } from 'vue';
+import ItemFact from '@/components/ItemFact.vue';
 import GuestLayout from '@/layouts/GuestLayout.vue';
 
 const props = defineProps<{
@@ -221,7 +222,6 @@ const householdHighlights = [
             <div class="space-y-4 rounded-xl bg-default p-4 shadow-lg ring ring-default sm:p-6">
                 <div class="flex items-center justify-between gap-2 border-b border-default pb-4">
                     <span class="text-sm font-medium text-muted">Household Overview</span>
-                    <UBadge>Live Waterfall</UBadge>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2 sm:gap-4">
@@ -251,12 +251,12 @@ const householdHighlights = [
                                 <div class="min-w-0 flex items-center gap-2">
                                     <span class="font-medium text-highlighted truncate">{{ item.name }}</span>
                                     <UBadge
-                                        :color="item.priority === 'Must Have' ? 'primary' : 'neutral'"
-                                        variant="subtle"
-                                        class="hidden sm:inline-flex shrink-0"
-                                    >
-                                        {{ item.priority }}
-                                    </UBadge>
+                                        v-if="item.priority === 'Must Have'"
+                                        color="secondary"
+                                        label="Must Have"
+                                        class="max-sm:hidden shrink-0"
+                                    />
+                                    <ItemFact v-else :label="item.priority" class="max-sm:hidden shrink-0" />
                                 </div>
                                 <span class="shrink-0 font-semibold text-highlighted tabular-nums">
                                     {{ item.price }}
@@ -324,7 +324,7 @@ const householdHighlights = [
                                 <span class="text-base font-semibold text-highlighted tabular-nums">$59.00</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
-                                <UBadge icon="i-lucide-globe" label="Public" />
+                                <UBadge color="info" icon="i-lucide-globe" label="Public" />
                                 <UBadge color="warning" icon="i-lucide-link-2" label="Requires 1" />
                             </div>
                         </div>
@@ -336,10 +336,7 @@ const householdHighlights = [
                         <div class="min-w-0 flex-1">
                             <p class="text-base font-medium text-highlighted">BenQ ScreenBar Pro Silver</p>
                             <p class="mt-1 text-base font-semibold text-primary tabular-nums">$139.00</p>
-                            <div class="mt-2 flex items-center gap-2">
-                                <UBadge color="neutral" icon="i-lucide-sticky-note" label="Note" />
-                                <span class="truncate text-sm text-muted">Silver finish, USB-C</span>
-                            </div>
+                            <ItemFact icon="i-lucide-sticky-note" label="Silver finish, USB-C" class="mt-2" />
                         </div>
                         <UAvatar icon="i-lucide-gift" color="primary" size="3xl" class="rounded-lg" />
                     </div>

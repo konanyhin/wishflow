@@ -217,9 +217,9 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                                 aria-label="Reset extra monthly savings"
                                 @click="extraMonthlyInput = 0"
                             />
-                            <UBadge class="tabular-nums">
+                            <span class="text-sm font-semibold text-highlighted tabular-nums">
                                 +{{ extraMonthlyInput }} {{ props.summary.base_currency }}/mo
-                            </UBadge>
+                            </span>
                         </div>
                     </div>
                     <USlider

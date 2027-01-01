@@ -603,10 +603,9 @@ const currencyFields = [
                                 class="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
                             >
                                 <HouseholdUser :user-id="m.id" :name="m.name" size="xl" class="flex-1" />
-                                <UBadge
-                                    :color="m.role === 'owner' ? 'primary' : 'neutral'"
-                                    :label="m.role === 'owner' ? 'Owner' : 'Member'"
-                                />
+                                <span class="shrink-0 text-sm text-muted">{{
+                                    m.role === 'owner' ? 'Owner' : 'Member'
+                                }}</span>
                                 <UDropdownMenu
                                     v-if="props.isOwner && m.id !== auth.user?.id && m.role !== 'owner'"
                                     :items="memberMenuItems(m)"
@@ -692,11 +691,10 @@ const currencyFields = [
                                 {{ r.base_currency }} → {{ r.quote_currency }}
                             </span>
                             <span class="text-base font-semibold text-highlighted tabular-nums">{{ r.rate }}</span>
-                            <UBadge
-                                :color="r.is_manual ? 'info' : 'neutral'"
-                                :label="r.is_manual ? 'Manual' : 'Auto'"
-                                class="w-16 justify-center"
-                            />
+                            <span class="flex w-16 shrink-0 justify-end text-sm text-muted">
+                                <UBadge v-if="r.is_manual" color="info" label="Manual" />
+                                <template v-else>Auto</template>
+                            </span>
                             <UButton
                                 v-if="props.isOwner"
                                 size="sm"

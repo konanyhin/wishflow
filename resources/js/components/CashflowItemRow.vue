@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContextMenuItem, DropdownMenuItem } from '@nuxt/ui';
 import { computed } from 'vue';
+import ItemFact from '@/components/ItemFact.vue';
 import { formatMinor } from '@/lib/money';
 import type { CashflowItem } from '@/types';
 
@@ -68,11 +69,9 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                     </span>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
-                    <UBadge v-if="props.item.category" color="neutral" class="max-w-full" :title="props.item.category">
-                        <span class="truncate">{{ props.item.category }}</span>
-                    </UBadge>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted tabular-nums">
                     <UBadge v-if="!props.item.is_active" color="info">Paused</UBadge>
+                    <ItemFact v-if="props.item.category" icon="i-lucide-tag" :label="props.item.category" />
                     <span>
                         {{ frequencyLabel }}
                         <template v-if="showOriginalRate">

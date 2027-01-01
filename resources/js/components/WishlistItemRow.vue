@@ -2,6 +2,7 @@
 import type { ContextMenuItem, DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
 import HouseholdUser from '@/components/HouseholdUser.vue';
+import ItemFact from '@/components/ItemFact.vue';
 import RequiredItemBadge from '@/components/RequiredItemBadge.vue';
 import { formatMinor, wrappable } from '@/lib/money';
 import { disclosureButton } from '@/lib/ui';
@@ -45,8 +46,8 @@ const hasBadges = computed(
 
 const unitPrice = computed(
     () =>
-        formatMinor(props.item.unit_price_minor, props.item.currency) +
-        (props.item.quantity > 1 ? ` × ${props.item.quantity}` : ''),
+        (props.item.quantity > 1 ? `${props.item.quantity} × ` : '') +
+        formatMinor(props.item.unit_price_minor, props.item.currency),
 );
 
 const menuItems = computed<DropdownMenuItem[][]>(() => [
@@ -150,11 +151,8 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                         </span>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
-                        <UBadge v-if="props.item.quantity > 1" color="neutral" class="tabular-nums">
-                            ×{{ props.item.quantity }}
-                        </UBadge>
-                        <UBadge v-if="props.item.is_public" color="primary" icon="i-lucide-globe" label="Public" />
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <UBadge v-if="props.item.is_public" color="info" icon="i-lucide-globe" label="Public" />
                         <UTooltip v-if="unpurchasedDeps.length > 0" :text="depsTooltip">
                             <UBadge
                                 as="button"
@@ -165,12 +163,12 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 @click="detailsOpen = true"
                             />
                         </UTooltip>
-                        <UBadge
+                        <ItemFact v-if="props.item.quantity > 1" :label="unitPrice" class="shrink-0" />
+                        <ItemFact
                             v-if="props.item.notes"
-                            color="neutral"
                             icon="i-lucide-sticky-note"
                             :label="props.item.notes"
-                            class="max-w-44 max-sm:hidden"
+                            class="max-w-56 max-sm:hidden"
                         />
                         <HouseholdUser
                             v-if="props.item.assigned_to_id && props.item.assigned_to_name"

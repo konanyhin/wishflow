@@ -258,9 +258,11 @@ function shareLabel(acc: SavingsAccount): string {
                             </span>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
-                            <UBadge color="neutral">{{ accountTypeLabel(acc.account_type) }}</UBadge>
+                        <div
+                            class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted tabular-nums"
+                        >
                             <UBadge v-if="!acc.include_in_total" color="info">Excluded</UBadge>
+                            <span>{{ accountTypeLabel(acc.account_type) }}</span>
                             <span v-if="acc.currency !== baseCurrency && acc.base_minor !== undefined">
                                 ≈ {{ formatMinor(acc.base_minor, baseCurrency) }}
                             </span>

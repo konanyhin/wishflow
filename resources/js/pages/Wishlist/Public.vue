@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import ItemFact from '@/components/ItemFact.vue';
 import GuestLayout from '@/layouts/GuestLayout.vue';
 import { formatMinor } from '@/lib/money';
 import type { PublicWishlistItem } from '@/types';
@@ -135,14 +136,14 @@ const openDetails = (item: PublicWishlistItem) => {
                         </div>
 
                         <!-- As tall as one badge, so prices line up across a row of cards. -->
-                        <div class="mt-2 flex sm:min-h-6 items-center gap-2">
+                        <div class="mt-2 flex sm:min-h-6 items-center gap-3">
                             <UBadge
                                 v-if="item.required_items?.length"
                                 color="warning"
                                 icon="i-lucide-link-2"
                                 :label="`Requires ${item.required_items.length}`"
                             />
-                            <UBadge v-if="item.notes" color="neutral" icon="i-lucide-sticky-note" label="Note" />
+                            <ItemFact v-if="item.notes" icon="i-lucide-sticky-note" :label="item.notes" />
                         </div>
 
                         <template #footer>

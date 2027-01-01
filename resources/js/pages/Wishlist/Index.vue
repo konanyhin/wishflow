@@ -5,6 +5,7 @@ import { useLocalStorage, useTimeoutFn } from '@vueuse/core';
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import ItemFact from '@/components/ItemFact.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
@@ -155,6 +156,11 @@ const targetDateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium',
 
 function formatTargetDate(date: string): string {
     return targetDateFormat.format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
+}
+
+function itemCountLabel(groupId: string): string {
+    const count = filteredItemsByGroup.value.get(groupId)?.length ?? 0;
+    return `${count} ${count === 1 ? 'item' : 'items'}`;
 }
 
 function groupSubtotalMinor(groupId: string): number {
@@ -752,21 +758,16 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     {{ group.name }}
                                 </button>
                             </h2>
-                            <div class="flex shrink-0 items-center gap-2">
-                                <UBadge color="neutral" class="tabular-nums">
-                                    {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
-                                </UBadge>
-                                <UBadge :color="group.priority === 'must_have' ? 'primary' : 'neutral'">
-                                    {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
-                                </UBadge>
-                                <UBadge
+                            <div class="flex shrink-0 items-center gap-3">
+                                <UBadge v-if="group.priority === 'must_have'" color="secondary" label="Must Have" />
+                                <ItemFact v-else label="Optional" />
+                                <ItemFact :label="itemCountLabel(group.id)" />
+                                <ItemFact
                                     v-if="group.target_date"
-                                    color="neutral"
                                     icon="i-lucide-calendar"
+                                    :label="formatTargetDate(group.target_date)"
                                     class="max-sm:hidden"
-                                >
-                                    {{ formatTargetDate(group.target_date) }}
-                                </UBadge>
+                                />
                             </div>
                             <span class="text-base font-semibold text-highlighted tabular-nums sm:ms-auto">
                                 {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTimeAgo } from '@vueuse/core';
+import { formatTimeAgoIntl } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import HouseholdUser from '@/components/HouseholdUser.vue';
 import ShowMoreButton from '@/components/ShowMoreButton.vue';
@@ -43,7 +43,10 @@ function iconForAction(action: string): ActionIcon {
 function relativeTime(iso: string): string {
     const parsed = new Date(iso);
     if (Number.isNaN(parsed.getTime())) return '';
-    return useTimeAgo(parsed).value;
+    return formatTimeAgoIntl(parsed, {
+        locale: 'en-US',
+        relativeTimeFormatOptions: { style: 'narrow', numeric: 'auto' },
+    });
 }
 
 function exactTime(iso: string): string {

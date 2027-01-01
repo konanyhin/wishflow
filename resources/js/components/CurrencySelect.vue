@@ -17,7 +17,7 @@ const items = computed(() =>
     <USelectMenu v-model="code" :items="items" value-key="value" class="w-full">
         <template #item-label="{ item }">
             <span class="inline-flex min-w-0 items-center gap-2">
-                <UBadge color="neutral" class="w-12 shrink-0 justify-center font-mono">{{ item.value }}</UBadge>
+                <span class="w-10 shrink-0 font-mono text-muted">{{ item.value }}</span>
                 <span class="truncate">{{ item.name }}</span>
             </span>
         </template>

@@ -33,6 +33,7 @@
 /* Nuxt UI's defaults fall short of the WCAG AA 4.5:1 text contrast minimum. */
 :root:not(.dark) {
     --ui-primary: var(--ui-color-primary-700);
+    --ui-secondary: var(--ui-color-secondary-700);
     --ui-success: var(--ui-color-success-700);
     --ui-info: var(--ui-color-info-700);
     --ui-warning: var(--ui-color-warning-800);

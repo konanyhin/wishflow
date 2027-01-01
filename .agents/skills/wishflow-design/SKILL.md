@@ -31,7 +31,6 @@ Shared looks live in the `ui` theme in `vite.config.ts`, and colors in `resource
 | Radius | `rounded-xl` for cards and dialogs, `rounded-lg` for controls and icon tiles, `rounded-md` for badges |
 | Borders | `border-default`, `ring-default`, and `divide-default` only |
 | Colors | Semantic only: `primary`, `success`, `warning`, `error`, `info`, `neutral`. No palette classes such as `emerald-500` |
-| Badge colors | `neutral` for facts, `info` for a state the user chose (Excluded, Manual, Paused), `primary` and `success` for positive states, `warning` only when something needs attention |
 
 | Text | Classes |
 | --- | --- |
@@ -46,6 +45,19 @@ Regular text is weight 450 and `font-medium` is 550, set in `resources/css/app.c
 
 Never use an arbitrary font size. The landing page and the public wishlist have larger headings.
 
+## Badges
+
+A badge shows a status, and its color says which kind. There are no `neutral` badges: if it has no status, it is a fact.
+
+| Color | Meaning | Used for |
+| --- | --- | --- |
+| `success` | Done | Funded, Purchased |
+| `secondary` (violet) | Priority | Must Have |
+| `info` | A setting someone chose | Public, Excluded, Manual, Paused |
+| `warning` | Needs attention | Requires 1, No surplus |
+
+Badges come first in a line, then facts, then the person.
+
 ## Patterns
 
 - **Section**: `SectionCard` with a title, a description, and optional `#actions` and `#footer`. Never put a card inside a card: separate a second part with `border-t border-default pt-6` and an `h3` in `text-base font-semibold`.
@@ -54,6 +66,7 @@ Never use an arbitrary font size. The landing page and the public wishlist have 
 - **Row actions**: one `i-lucide-ellipsis-vertical` menu at every screen size, labelled `<Kind> actions for <name>`. A row with a single action shows that action instead.
 - **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. In a line of badges, the person comes last. People are round; products and icon tiles are rounded squares. In a select, give each option the same avatar. Never show an email address on a public page.
 - **Link to another item**: a badge that opens a `UPopover` with the item's basic facts and one button that goes to it, as in `RequiredItemBadge`.
+- **Fact** (a date, count, note, category, or type): muted text with an optional icon, `ItemFact`. Never a badge.
 - **Collapse**: a `UButton` with `disclosureButton` from `lib/ui.ts` (a chevron that turns when open) and `UCollapsible` for the content.
 - **Dialog**: a title and a description, the form in the body, and the buttons in the footer: Cancel first, the primary action last. Use `UModal` for up to three fields, `USlideover` with `inset` for longer forms, and `ConfirmModal` before anything destructive.
 - **Form in a card**: submit from the card footer with "Save". When a page has several, give each an `aria-label` such as "Save Household". A destructive button goes on the left of the footer.
