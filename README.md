@@ -12,7 +12,7 @@
 
 [Demo](https://wishflow.demo.senia.dev) · [Features](#features) · [Local Development](#local-development) · [Self-Hosting](#self-hosting-with-docker-compose) · [Contributing](#contributing)
 
-Try the demo with `test@example.com` / `password`. Built with [Laravel for Rust](https://laravel.com/rust), Vue 3, Inertia, Nuxt UI, and PostgreSQL.
+Try the demo with `test@example.com` / `password`. Built with [Laravel Rust](https://laravel.com/rust), Vue 3, Inertia, Nuxt UI, and PostgreSQL.
 
 <br />
 
