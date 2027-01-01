@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, cashflow, dashboard, savings, settings, welcome, wishlist};
+use crate::http::handlers::{auth, cashflow, dashboard, passwords, savings, settings, welcome, wishlist};
 
 pub fn routes(route: &mut Router) {
     // Guest-only routes
@@ -16,6 +16,14 @@ pub fn routes(route: &mut Router) {
         route
             .post("/register", auth::register)
             .middleware(Throttle::per_minute(10).bucket("register"));
+        route.get("/forgot-password", passwords::show_forgot_password);
+        route
+            .post("/forgot-password", passwords::send_reset_link)
+            .middleware(Throttle::per_minute(5).bucket("forgot-password"));
+        route.get("/reset-password/{token}", passwords::show_reset_password);
+        route
+            .post("/reset-password", passwords::reset_password)
+            .middleware(Throttle::per_minute(10).bucket("reset-password"));
         route.get("/two-factor-challenge", auth::show_two_factor_challenge);
         route
             .post("/two-factor-challenge", auth::two_factor_challenge)

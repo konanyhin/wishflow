@@ -11,6 +11,8 @@ const props = defineProps<{
 const page = usePage();
 const demo = computed(() => (page.props.demo as DemoConfig | undefined) ?? null);
 
+const status = computed(() => page.flash.status as string | undefined);
+
 const form = useForm({
     email: demo.value?.enabled ? (demo.value.email ?? '') : '',
     password: demo.value?.enabled ? (demo.value.password ?? '') : '',
@@ -50,6 +52,16 @@ function submit() {
             class="mb-5"
         />
 
+        <UAlert
+            v-if="status"
+            color="success"
+            variant="subtle"
+            icon="i-lucide-circle-check"
+            role="status"
+            :title="status"
+            class="mb-5"
+        />
+
         <form class="space-y-4" @submit.prevent="submit">
             <UFormField label="Email" name="email" :error="form.errors.email">
                 <UInput
@@ -74,7 +86,16 @@ function submit() {
                 />
             </UFormField>
 
-            <UCheckbox v-model="form.remember" label="Keep me signed in" />
+            <div class="flex items-center justify-between gap-3">
+                <UCheckbox v-model="form.remember" label="Keep me signed in" />
+                <UButton
+                    v-if="!demo?.enabled"
+                    to="/forgot-password"
+                    variant="link"
+                    size="sm"
+                    label="Forgot password?"
+                />
+            </div>
 
             <UButton type="submit" color="primary" size="lg" block :loading="form.processing" label="Sign in" />
         </form>

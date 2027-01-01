@@ -32,6 +32,10 @@ services:
             APP_KEY: '${APP_KEY:?Set APP_KEY in .env to "base64:" followed by the output of `openssl rand -base64 32`}'
             DB_CONNECTION: postgres
             DATABASE_URL: postgres://wishflow:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/wishflow
+            # Optional: email password reset links through https://resend.com
+            MAIL_MAILER: ${MAIL_MAILER:-log}
+            MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
+            RESEND_API_KEY: ${RESEND_API_KEY:-}
         volumes:
             - wishflow_storage:/app/storage
 

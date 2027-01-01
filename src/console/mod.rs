@@ -1,5 +1,6 @@
 mod demo_reset;
 mod inspire;
+mod reset_password;
 
 use laravel::schedule::{self, Schedule};
 

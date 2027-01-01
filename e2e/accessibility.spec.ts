@@ -14,7 +14,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         test.use({ colorScheme, contextOptions: { reducedMotion: 'reduce' } });
 
         test('guest pages have no detectable WCAG AA violations', async ({ page }) => {
-            for (const path of ['/', '/login', '/register', '/u/alex']) {
+            for (const path of ['/', '/login', '/register', '/forgot-password', '/reset-password/expired', '/u/alex']) {
                 await page.goto(path);
                 await expectAccessible(page);
             }

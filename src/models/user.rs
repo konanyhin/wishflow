@@ -1,6 +1,7 @@
 use laravel::auth::{Authenticatable, RememberToken, TwoFactorCredentials};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
@@ -21,6 +22,12 @@ pub struct User {
     pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
+    }
 }
 
 #[factory(User)]

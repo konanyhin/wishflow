@@ -87,6 +87,24 @@ docker compose up -d
 
 Open `http://localhost:8000/register` to create your first account and household. After the first user registers, public registration closes automatically and additional members join via invite links from **Settings**.
 
+### Forgotten passwords
+
+Run this next to your `docker-compose.yml` to give someone a temporary password. It also signs them out everywhere:
+
+```bash
+docker compose exec app wishflow user:reset-password you@example.com
+```
+
+To let people reset their own password by email, create a [Resend](https://resend.com) API key, add these lines to `.env`, and run `docker compose up -d`. SMTP servers aren't supported yet.
+
+```ini
+MAIL_MAILER=resend
+MAIL_FROM_ADDRESS=wishflow@your-domain.com
+RESEND_API_KEY=re_...
+```
+
+Set `APP_URL` to the address people use to open Wishflow. If you installed before password resets were added, download `docker-compose.yml` again or copy its `MAIL_*` and `RESEND_API_KEY` lines.
+
 ## Testing
 
 ### Backend
