@@ -50,6 +50,10 @@ function submit() {
                 <div class="flex justify-center">
                     <CodeInput v-model="authCode" :invalid="!!form.errors.code" @complete="submit" />
                 </div>
+                <template v-if="form.errors.code" #error="{ error }">
+                    {{ error }}
+                    <span class="block text-muted">Each code works only once. If you used it, wait for a new one.</span>
+                </template>
             </UFormField>
 
             <UFormField v-else label="Recovery Code" name="code" :error="form.errors.code">

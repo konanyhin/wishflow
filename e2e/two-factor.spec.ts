@@ -47,6 +47,7 @@ test('Two-factor setup and sign-in take the whole code in one field', async ({ p
 
         await code.fill('000000');
         await expect(visitor.getByText('code was invalid')).toBeVisible();
+        await expect(visitor.getByText('Each code works only once')).toBeVisible();
         await expect(code).toHaveValue('');
 
         await code.fill(authenticatorCode(key));
