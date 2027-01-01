@@ -1,5 +1,6 @@
 mod demo_reset;
 mod inspire;
+mod reset_link;
 
 use laravel::schedule::{self, Schedule};
 
