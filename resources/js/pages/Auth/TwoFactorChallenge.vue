@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import CodeInput from '@/components/CodeInput.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 
@@ -34,10 +34,6 @@ function submit() {
         },
     });
 }
-
-watch(authCode, (code) => {
-    if (code.length === 6) submit();
-});
 </script>
 
 <template>
@@ -52,7 +48,7 @@ watch(authCode, (code) => {
         <form class="space-y-4" @submit.prevent="submit">
             <UFormField v-if="!useRecoveryCode" label="Authentication Code" name="code" :error="form.errors.code">
                 <div class="flex justify-center">
-                    <CodeInput v-model="authCode" :invalid="!!form.errors.code" />
+                    <CodeInput v-model="authCode" :invalid="!!form.errors.code" @complete="submit" />
                 </div>
             </UFormField>
 

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue';
+import { computed, nextTick, watch } from 'vue';
 
 const props = defineProps<{
     invalid?: boolean;
 }>();
+
+const emit = defineEmits<{ complete: [] }>();
 
 const LENGTH = 6;
 
@@ -13,6 +15,10 @@ const code = defineModel<string>({
 });
 
 const activeIndex = computed(() => Math.min(code.value.length, LENGTH - 1));
+
+watch(code, (value) => {
+    if (value.length === LENGTH) emit('complete');
+});
 
 function syncInput(event: Event) {
     const input = event.target as HTMLInputElement;

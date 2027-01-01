@@ -15,14 +15,13 @@ function authenticatorCode(key: string, stepOffset = 0) {
     return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
 
-test('The sign-in code screen takes the whole code in one field', async ({ page, browser }) => {
+test('Two-factor setup and sign-in take the whole code in one field', async ({ page, browser }) => {
     await loginAsDemo(page);
     await page.goto('/settings');
     await page.getByRole('tab', { name: 'Account' }).click();
     await page.getByRole('button', { name: 'Enable Two-Factor Auth' }).click();
     const key = await page.getByLabel('Setup key', { exact: true }).inputValue();
-    await page.locator('input[autocomplete="one-time-code"]').first().click();
-    await page.keyboard.type(authenticatorCode(key, -1));
+    await page.getByLabel('Authentication Code').fill(authenticatorCode(key, -1));
     await expect(page.getByRole('button', { name: 'Disable Two-Factor Auth' })).toBeVisible();
 
     try {
