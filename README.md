@@ -35,9 +35,13 @@
 
 ## Screenshots
 
-| Wishlist | Cash Flow |
+| Wishlist | Item Details |
 | :---: | :---: |
-| ![Wishflow Wishlist](docs/screenshots/wishlist-dark.png) | ![Wishflow Cash Flow](docs/screenshots/cashflow-dark.png) |
+| ![Wishflow Wishlist](docs/screenshots/wishlist-dark.png) | ![Wishflow Item Details](docs/screenshots/item-details-dark.png) |
+| **Cash Flow** | **Savings** |
+| ![Wishflow Cash Flow](docs/screenshots/cashflow-dark.png) | ![Wishflow Savings](docs/screenshots/savings-dark.png) |
+| **Public Gift List** | **Household Settings** |
+| ![Wishflow Public Gift List](docs/screenshots/gift-list-dark.png) | ![Wishflow Household Settings](docs/screenshots/settings-dark.png) |
 
 ## Local Development
 
