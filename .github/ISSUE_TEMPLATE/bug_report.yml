@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in Wishflow doesn't work as expected
+labels: [bug]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              For security problems, please [report privately](https://github.com/konanyhin/wishflow/security/advisories/new) instead.
+              Remove financial details, invite links and secrets from logs and screenshots.
+    - type: textarea
+      id: what-happened
+      attributes:
+          label: What happened?
+          description: Include what you expected to happen instead.
+      validations:
+          required: true
+    - type: textarea
+      id: steps
+      attributes:
+          label: Steps to reproduce
+          placeholder: |
+              1. Go to ...
+              2. Click ...
+      validations:
+          required: true
+    - type: input
+      id: version
+      attributes:
+          label: Wishflow version
+          description: The Docker image tag, release or commit.
+          placeholder: v0.1.1
+      validations:
+          required: true
+    - type: dropdown
+      id: install
+      attributes:
+          label: How do you run it?
+          options:
+              - Docker Compose
+              - Docker, without Compose
+              - From source
+              - Public demo
+      validations:
+          required: true
+    - type: input
+      id: browser
+      attributes:
+          label: Browser and device
+          placeholder: Firefox on Android
+    - type: textarea
+      id: logs
+      attributes:
+          label: Logs
+          description: For Docker Compose, run `docker compose logs app`.
+          render: shell

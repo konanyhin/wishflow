@@ -105,6 +105,16 @@ npm run types:check
 npm run check
 ```
 
+### End-to-end
+
+Needs a migrated, demo-seeded database:
+
+```bash
+npm run build && cargo build
+npx playwright install chromium
+npm run test:e2e
+```
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, commit conventions, and local checks.
