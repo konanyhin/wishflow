@@ -12,12 +12,21 @@ RUN npm run build
 FROM rust:1-bookworm AS backend
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev libpq-dev && rm -rf /var/lib/apt/lists/*
-COPY Cargo.toml Cargo.lock build.rs ./
+# Compile dependencies in their own layer, which is reused until Cargo.toml or Cargo.lock changes.
+# The placeholder crate is then cleaned so cargo always rebuilds the real one.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src \
+    && echo 'fn main() {}' > src/main.rs \
+    && touch src/lib.rs \
+    && cargo build --release --locked \
+    && cargo clean --release --package wishflow \
+    && rm -r src
+COPY build.rs ./
 COPY src ./src
 COPY database ./database
 COPY resources/views ./resources/views
 COPY --from=frontend /app/public/build ./public/build
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # Stage 3: Minimal runtime image
 FROM debian:bookworm-slim AS runtime
