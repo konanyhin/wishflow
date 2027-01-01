@@ -76,27 +76,33 @@ pub fn fallback_usd_rates() -> HashMap<String, Decimal> {
     map
 }
 
-pub async fn fetch_fresh_usd_rates() -> HashMap<String, Decimal> {
-    let mut map = fallback_usd_rates();
-
-    if let Ok(resp) = client::get("https://open.er-api.com/v6/latest/USD")
+/// Returns `None` when the rate provider is unreachable or sends no usable rates.
+async fn fetch_live_usd_rates() -> Option<HashMap<String, Decimal>> {
+    let resp = client::get("https://open.er-api.com/v6/latest/USD")
         .accept_json()
         .timeout(4.seconds())
         .await
-        && let Ok(body) = resp.json::<serde_json::Value>()
-        && let Some(rates) = body.get("rates").and_then(|r| r.as_object())
-    {
-        for (code, val) in rates {
-            if code.len() == 3
-                && code.chars().all(|c| c.is_ascii_alphabetic())
-                && let Some(num) = val.as_f64()
-                && num > 0.0
-                && let Ok(dec) = Decimal::from_str(&format!("{num:.6}"))
-            {
-                map.insert(code.to_ascii_uppercase(), dec);
-            }
+        .ok()?;
+    let body = resp.json::<serde_json::Value>().ok()?;
+    let rates = body.get("rates")?.as_object()?;
+
+    let mut map = HashMap::with_capacity(rates.len());
+    for (code, val) in rates {
+        if code.len() == 3
+            && code.chars().all(|c| c.is_ascii_alphabetic())
+            && let Some(num) = val.as_f64()
+            && num > 0.0
+            && let Ok(dec) = Decimal::from_str(&format!("{num:.6}"))
+        {
+            map.insert(code.to_ascii_uppercase(), dec);
         }
     }
+    (!map.is_empty()).then_some(map)
+}
+
+async fn fetch_usd_rates_or_fallback() -> HashMap<String, Decimal> {
+    let mut map = fallback_usd_rates();
+    map.extend(fetch_live_usd_rates().await.unwrap_or_default());
 
     let lock = LIVE_USD_RATES_CACHE.get_or_init(|| RwLock::new(None));
     if let Ok(mut guard) = lock.write() {
@@ -113,7 +119,7 @@ pub async fn get_cached_usd_rates() -> HashMap<String, Decimal> {
     {
         return cached.clone();
     }
-    fetch_fresh_usd_rates().await
+    fetch_usd_rates_or_fallback().await
 }
 
 pub async fn available_currencies() -> Vec<String> {
@@ -414,7 +420,14 @@ pub async fn record_activity(household_id: Uuid, user_id: u64, action: &str, sum
 }
 
 pub async fn refresh_household_rates(household_id: Uuid) -> laravel::Result<usize> {
-    let usd_rates = fetch_fresh_usd_rates().await;
+    // Saved rates are better than the built-in approximations, so an outage leaves them alone.
+    let Some(usd_rates) = fetch_live_usd_rates().await else {
+        return Ok(0);
+    };
+    apply_usd_rates(household_id, &usd_rates).await
+}
+
+async fn apply_usd_rates(household_id: Uuid, usd_rates: &HashMap<String, Decimal>) -> laravel::Result<usize> {
     let existing_rows = ExchangeRate::query()
         .filter(ExchangeRate::household_id.eq(household_id))
         .get()
@@ -425,7 +438,7 @@ pub async fn refresh_household_rates(household_id: Uuid) -> laravel::Result<usiz
         if row.is_manual {
             continue;
         }
-        if let Some(new_rate) = lookup_pair_rate(&row.base_currency, &row.quote_currency, &usd_rates) {
+        if let Some(new_rate) = lookup_pair_rate(&row.base_currency, &row.quote_currency, usd_rates) {
             update!(row {
                 rate: new_rate,
                 fetched_at: laravel::now(),
@@ -439,9 +452,12 @@ pub async fn refresh_household_rates(household_id: Uuid) -> laravel::Result<usiz
 }
 
 pub async fn refresh_all_households_rates() -> laravel::Result<()> {
-    let households = Household::all().await?;
-    for h in households {
-        let _ = refresh_household_rates(h.id).await;
+    let Some(usd_rates) = fetch_live_usd_rates().await else {
+        tracing::warn!("exchange rate provider unavailable; keeping saved rates");
+        return Ok(());
+    };
+    for household in Household::all().await? {
+        apply_usd_rates(household.id, &usd_rates).await?;
     }
     Ok(())
 }

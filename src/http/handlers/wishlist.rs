@@ -15,7 +15,7 @@ use crate::models::{
     WishlistPriority, WishlistStatus,
 };
 use crate::services::finance::{build_rate_map, convert_minor, record_activity};
-use crate::services::household::resolve_current_household;
+use crate::services::household::{is_household_member, resolve_current_household, user_households};
 use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
 pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
@@ -307,6 +307,12 @@ pub async fn store_item(
         .first_or_fail()
         .await?;
 
+    if let Some(assignee_id) = form.assigned_to_id
+        && !is_household_member(household.id, assignee_id).await?
+    {
+        invalid!(assigned_to_id => "Choose a member of this household.");
+    }
+
     let max_pos = WishlistItem::query()
         .filter(WishlistItem::group_id.eq(group.id))
         .max(WishlistItem::position)
@@ -398,6 +404,14 @@ pub async fn update_item(
         .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
         .first_or_fail()
         .await?;
+
+    // Items assigned to a since-removed member stay editable.
+    if let Some(assignee_id) = form.assigned_to_id
+        && item.assigned_to_id != Some(assignee_id)
+        && !is_household_member(household.id, assignee_id).await?
+    {
+        invalid!(assigned_to_id => "Choose a member of this household.");
+    }
 
     update!(item {
         group_id: form.group_id,
@@ -590,10 +604,12 @@ pub async fn toggle_public(
 pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Page> {
     let slug = username.trim().to_ascii_lowercase();
     let owner = User::query().filter(User::username.eq(&slug)).first_or_fail().await?;
+    let owner_household_ids: Vec<Uuid> = user_households(&owner).await?.iter().map(|h| h.id).collect();
 
     let items = WishlistItem::query()
         .filter(
             WishlistItem::is_public.eq(true)
+                & WishlistItem::household_id.is_in(owner_household_ids)
                 & WishlistItem::status.eq(WishlistStatus::Planned)
                 & (WishlistItem::assigned_to_id.eq(owner.id)
                     | (WishlistItem::assigned_to_id.is_null() & WishlistItem::added_by_id.eq(owner.id))),

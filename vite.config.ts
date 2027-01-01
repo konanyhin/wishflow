@@ -42,6 +42,12 @@ export default defineConfig(({ isSsrBuild }) => ({
         vue(),
         ui({
             router: 'inertia',
+            // Ship icons with the app so that it works without reaching the Iconify API.
+            icon: {
+                clientBundle: {
+                    scan: { globInclude: ['resources/js/**/*.{vue,ts}'] },
+                },
+            },
             ui: {
                 colors: {
                     primary: 'emerald',

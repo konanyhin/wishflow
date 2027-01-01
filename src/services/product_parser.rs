@@ -1,8 +1,8 @@
 use std::collections::HashSet;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::time::{Duration, Instant};
 
-use laravel::http::client;
-use laravel::prelude::*;
+use laravel::http::client::{self, Response as ClientResponse, reqwest};
 use scraper::{ElementRef, Html, Selector};
 use serde::Serialize;
 use serde_json::Value;
@@ -10,6 +10,9 @@ use url::{Host, Url};
 
 const MAX_IMAGES: usize = 24;
 const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 5;
+const FETCH_TIMEOUT: Duration = Duration::from_secs(8);
+const UNREACHABLE: &str = "Could not reach this store (timed out or blocked). You can fill in the details manually.";
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct UrlMetadata {
@@ -60,7 +63,8 @@ fn is_safe_public_ipv6(ip: Ipv6Addr) -> bool {
     !ip.is_loopback() && !ip.is_unspecified() && !ip.is_multicast() && !is_ula && !is_link_local
 }
 
-async fn validate_public_url(url: &Url) -> Result<(), String> {
+/// Returns the public addresses a domain resolved to (empty for IP hosts).
+async fn validate_public_url(url: &Url) -> Result<Vec<SocketAddr>, String> {
     if url.scheme() != "http" && url.scheme() != "https" {
         return Err("Only http:// and https:// URLs are supported.".into());
     }
@@ -77,13 +81,13 @@ async fn validate_public_url(url: &Url) -> Result<(), String> {
             if !is_safe_public_ipv4(v4) {
                 return Err("Private or local network URLs cannot be fetched.".into());
             }
-            Ok(())
+            Ok(Vec::new())
         }
         Host::Ipv6(v6) => {
             if !is_safe_public_ipv6(v6) {
                 return Err("Private or local network URLs cannot be fetched.".into());
             }
-            Ok(())
+            Ok(Vec::new())
         }
         Host::Domain(domain) => {
             let lower = domain.to_ascii_lowercase();
@@ -95,59 +99,76 @@ async fn validate_public_url(url: &Url) -> Result<(), String> {
                 return Err("Private or local network URLs cannot be fetched.".into());
             }
             let port = url.port_or_known_default().unwrap_or(443);
-            let addrs = tokio::net::lookup_host((domain, port)).await.map_err(|_| {
-                "Could not resolve this store's domain. You can fill in the details manually.".to_string()
-            })?;
-            let mut resolved_any = false;
-            for addr in addrs {
-                resolved_any = true;
-                if !is_safe_public_ip(addr.ip()) {
-                    return Err("Private or local network URLs cannot be fetched.".into());
-                }
+            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((domain, port))
+                .await
+                .map_err(|_| {
+                    "Could not resolve this store's domain. You can fill in the details manually.".to_string()
+                })?
+                .collect();
+            if addrs.iter().any(|addr| !is_safe_public_ip(addr.ip())) {
+                return Err("Private or local network URLs cannot be fetched.".into());
             }
-            if !resolved_any {
+            if addrs.is_empty() {
                 return Err("Could not resolve this store's domain. You can fill in the details manually.".into());
             }
-            Ok(())
+            Ok(addrs)
         }
     }
 }
 
+/// Follows redirects by hand so that every hop is checked, and connects only to the
+/// addresses that were checked so that a second DNS lookup can't return a private one.
+async fn fetch_public_page(mut url: Url) -> Result<(Url, ClientResponse), String> {
+    let deadline = Instant::now() + FETCH_TIMEOUT;
+
+    for _ in 0..=MAX_REDIRECTS {
+        let addrs = validate_public_url(&url).await?;
+        let domain = url.domain().map(str::to_owned);
+
+        let resp = client::get(url.as_str())
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+            )
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            )
+            .header("Accept-Language", "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7")
+            .timeout(deadline.saturating_duration_since(Instant::now()))
+            .configure_transport(move |transport| {
+                let transport = transport.redirect(reqwest::redirect::Policy::none());
+                match &domain {
+                    Some(domain) => transport.resolve_to_addrs(domain, &addrs),
+                    None => transport,
+                }
+            })
+            .await
+            .map_err(|_| UNREACHABLE.to_string())?;
+
+        let next = match resp.header("location") {
+            Some(location) if resp.redirect() => url.join(location).map_err(|_| UNREACHABLE.to_string())?,
+            _ => return Ok((url, resp)),
+        };
+        url = next;
+    }
+
+    Err(UNREACHABLE.into())
+}
+
 pub async fn fetch_url_metadata(raw_url: &str) -> UrlMetadata {
     let trimmed = raw_url.trim();
-    let Ok(base_url) = Url::parse(trimmed) else {
+    let Ok(requested_url) = Url::parse(trimmed) else {
         return UrlMetadata {
             warning: Some("Please enter a valid http:// or https:// URL.".into()),
             ..Default::default()
         };
     };
-    if let Err(msg) = validate_public_url(&base_url).await {
-        return UrlMetadata {
-            warning: Some(msg),
-            ..Default::default()
-        };
-    }
-
-    let resp = match client::get(trimmed)
-        .header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
-        )
-        .header(
-            "Accept",
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        )
-        .header("Accept-Language", "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7")
-        .timeout(8.seconds())
-        .await
-    {
-        Ok(resp) => resp,
-        Err(_) => {
+    let (base_url, resp) = match fetch_public_page(requested_url).await {
+        Ok(page) => page,
+        Err(msg) => {
             return UrlMetadata {
-                warning: Some(
-                    "Could not reach this store (timed out or blocked). You can fill in the details manually."
-                        .into(),
-                ),
+                warning: Some(msg),
                 ..Default::default()
             };
         }
