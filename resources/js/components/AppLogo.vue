@@ -27,7 +27,7 @@ const sizeClass = computed(() => {
 </script>
 
 <template>
-    <span class="inline-flex items-center gap-2.5 shrink-0">
+    <span class="inline-flex items-center gap-2 shrink-0">
         <svg
             :class="sizeClass"
             viewBox="0 0 64 64"
@@ -92,6 +92,6 @@ const sizeClass = computed(() => {
                 stroke-linecap="round"
             />
         </svg>
-        <span v-if="props.showWordmark" class="font-semibold text-sm text-highlighted tracking-tight"> Wishflow </span>
+        <span v-if="props.showWordmark" class="font-semibold text-lg text-highlighted tracking-tight"> Wishflow </span>
     </span>
 </template>

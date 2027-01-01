@@ -178,6 +178,7 @@ export interface ActivityItem {
     id: number;
     action: string;
     summary: string;
+    user_id: number;
     user_name: string;
     created_at: string;
 }

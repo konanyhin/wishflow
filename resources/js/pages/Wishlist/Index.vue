@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
-import { useLocalStorage } from '@vueuse/core';
+import { useLocalStorage, useTimeoutFn } from '@vueuse/core';
 import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable';
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
-import SegmentedTabs from '@/components/SegmentedTabs.vue';
+import ItemFact from '@/components/ItemFact.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { disclosureButton } from '@/lib/ui';
 import type { SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
 
 const props = defineProps<{
@@ -111,6 +112,57 @@ const filteredItemsByGroup = computed(() => {
     return map;
 });
 
+const itemsById = computed(() => new Map(props.items.map((i) => [i.id, i])));
+const groupsById = computed(() => new Map(props.groups.map((g) => [g.id, g])));
+
+function requiredItemsOf(item: WishlistItem) {
+    return item.required_item_ids.flatMap((id) => {
+        const required = itemsById.value.get(id);
+        return required ? [{ item: required, group: groupsById.value.get(required.group_id) }] : [];
+    });
+}
+
+// Opens the item's group, clears any filter that hides it, and scrolls to it.
+const locatedItemId = ref<string | null>(null);
+const { start: clearLocatedItem } = useTimeoutFn(() => (locatedItemId.value = null), 2500, { immediate: false });
+const { start: scrollToLocatedItem } = useTimeoutFn(
+    () => {
+        const row = document.getElementById(`item-${locatedItemId.value}`);
+        row?.scrollIntoView({ block: 'center' });
+        row?.querySelector<HTMLElement>('[data-item-name]')?.focus({ preventScroll: true });
+        clearLocatedItem();
+    },
+    250, // after the group has finished opening
+    { immediate: false },
+);
+
+function locateItem(item: WishlistItem) {
+    if (!filteredItemsByGroup.value.get(item.group_id)?.includes(item)) {
+        search.value = '';
+        if (statusFilter.value !== 'all' && statusFilter.value !== item.status) statusFilter.value = 'all';
+    }
+    if (isGroupCollapsed(item.group_id)) toggleGroupCollapsed(item.group_id);
+    locatedItemId.value = item.id;
+    scrollToLocatedItem();
+}
+
+const visibleItemCount = computed(() =>
+    [...filteredItemsByGroup.value.values()].reduce((count, items) => count + items.length, 0),
+);
+
+const hasNoMatches = computed(() => search.value.trim().length > 0 && visibleItemCount.value === 0);
+
+const targetDateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+
+function formatTargetDate(date: string): string {
+    return targetDateFormat.format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
+}
+
+function itemCountLabel(groupId: string): string {
+    const count = filteredItemsByGroup.value.get(groupId)?.length ?? 0;
+    return `${count} ${count === 1 ? 'item' : 'items'}`;
+}
+
 function groupSubtotalMinor(groupId: string): number {
     return (filteredItemsByGroup.value.get(groupId) ?? []).reduce((acc, i) => acc + i.total_base_minor, 0);
 }
@@ -194,7 +246,7 @@ function deleteGroup(group: WishlistGroup) {
     confirmAction.value = {
         title: 'Delete Wishlist Group',
         description: `Are you sure you want to delete "${group.name}" and all its items? This action cannot be undone.`,
-        confirmLabel: 'Delete Group',
+        confirmLabel: 'Delete',
         run: () => {
             confirmLoading.value = true;
             router.delete(`/wishlist/groups/${group.id}`, {
@@ -251,10 +303,6 @@ const prerequisiteOptions = computed(() =>
             value: i.id,
         })),
 );
-
-function unpurchasedDependencies(item: WishlistItem) {
-    return (item.required_items ?? []).filter((req) => req.status !== 'purchased');
-}
 
 const visibleCandidateImages = computed(() => {
     const list: string[] = [];
@@ -493,6 +541,9 @@ function saveItem() {
 const purchaseModalOpen = ref(false);
 const purchaseTarget = ref<WishlistItem | null>(null);
 const deductAccountId = ref<string>('none');
+const purchaseBlockers = computed(() =>
+    (purchaseTarget.value?.required_items ?? []).filter((req) => req.status !== 'purchased'),
+);
 
 function handleTogglePurchased(item: WishlistItem) {
     if (item.status === 'purchased') {
@@ -527,9 +578,9 @@ function reorderItem(item: WishlistItem, direction: 'up' | 'down') {
 
 function deleteItem(item: WishlistItem) {
     confirmAction.value = {
-        title: 'Remove Wishlist Item',
-        description: `Are you sure you want to remove "${item.name}" from your wishlist? This action cannot be undone.`,
-        confirmLabel: 'Remove',
+        title: 'Delete Wishlist Item',
+        description: `Are you sure you want to delete "${item.name}"? This action cannot be undone.`,
+        confirmLabel: 'Delete',
         run: () => {
             confirmLoading.value = true;
             router.delete(`/wishlist/items/${item.id}`, {
@@ -550,9 +601,15 @@ const priorityOptions = [
     { label: 'Optional', value: 'optional' },
 ];
 const memberOptions = computed(() => [
-    { label: 'Anyone / Household', value: null },
-    ...auth.value.members.map((m) => ({ label: m.name, value: m.id })),
+    { label: 'Anyone / Household', value: null, icon: 'i-lucide-users' },
+    ...auth.value.members.map((m) => ({
+        label: m.name,
+        description: m.email,
+        value: m.id,
+        avatar: { src: m.avatar_url ?? undefined, alt: m.name },
+    })),
 ]);
+const assignee = computed(() => auth.value.members.find((m) => m.id === itemForm.assigned_to_id));
 const groupOptions = computed(() => props.groups.map((g) => ({ label: g.name, value: g.id })));
 const savingsOptions = computed(() => [
     { label: 'Do not deduct from savings', value: 'none' },
@@ -571,7 +628,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
     return [
         [
             {
-                label: 'Add item to group',
+                label: 'Add item',
                 icon: 'i-lucide-plus',
                 onSelect: () => openCreateItem(group.id),
             },
@@ -608,218 +665,196 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
 </script>
 
 <template>
-    <AppLayout title="Wishlist">
-        <Head title="Wishlist" />
-
+    <AppLayout
+        title="Wishlist"
+        heading="Household Wishlist"
+        description="Plan purchases in groups and decide what to buy next"
+    >
         <template #actions>
             <UButton
-                size="md"
-                variant="outline"
-                color="neutral"
-                icon="i-lucide-folder-plus"
-                aria-label="New Group"
-                class="sm:hidden"
-                @click="openCreateGroup"
-            />
-            <UButton
-                size="md"
                 variant="outline"
                 color="neutral"
                 icon="i-lucide-folder-plus"
                 label="New Group"
-                class="hidden sm:inline-flex"
+                aria-label="New Group"
+                class="max-sm:px-2"
+                :ui="{ label: 'max-sm:hidden' }"
                 @click="openCreateGroup"
             />
-            <UButton size="md" color="primary" icon="i-lucide-plus" label="Add Item" @click="openCreateItem()" />
+            <UButton
+                icon="i-lucide-plus"
+                label="Add Item"
+                :disabled="props.groups.length === 0"
+                @click="openCreateItem()"
+            />
         </template>
 
-        <!-- Filter Bar -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <template #controls>
+            <UTabs v-model="statusFilter" :items="statusTabs" :content="false" />
+        </template>
+
+        <div v-if="orderedGroups.length > 0" class="flex gap-2">
             <UInput
                 v-model="search"
-                size="md"
                 icon="i-lucide-search"
                 placeholder="Search wishlist items..."
                 aria-label="Search wishlist items"
-                class="w-full sm:w-80"
+                class="min-w-0 flex-1"
             />
-            <div class="flex items-center justify-between sm:justify-end gap-2">
-                <SegmentedTabs
-                    :model-value="statusFilter"
-                    :items="statusTabs"
-                    size="md"
-                    @update:model-value="(val) => (statusFilter = val as 'planned' | 'purchased' | 'all')"
-                />
-                <UTooltip
-                    v-if="orderedGroups.length > 1"
-                    :text="allGroupsCollapsed ? 'Expand all groups' : 'Collapse all groups'"
-                >
-                    <UButton
-                        size="md"
-                        variant="ghost"
-                        color="neutral"
-                        :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
-                        :aria-label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
-                        class="sm:hidden"
-                        @click="toggleAllGroupsCollapsed"
-                    />
-                    <UButton
-                        size="sm"
-                        variant="ghost"
-                        color="neutral"
-                        :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
-                        :label="allGroupsCollapsed ? 'Expand all' : 'Collapse all'"
-                        class="hidden sm:inline-flex"
-                        @click="toggleAllGroupsCollapsed"
-                    />
-                </UTooltip>
-            </div>
+            <UButton
+                v-if="orderedGroups.length > 1"
+                variant="outline"
+                color="neutral"
+                :icon="allGroupsCollapsed ? 'i-lucide-chevrons-up-down' : 'i-lucide-chevrons-down-up'"
+                :label="allGroupsCollapsed ? 'Expand All' : 'Collapse All'"
+                :aria-label="allGroupsCollapsed ? 'Expand All' : 'Collapse All'"
+                class="max-sm:px-2"
+                :ui="{ label: 'max-sm:hidden' }"
+                @click="toggleAllGroupsCollapsed"
+            />
         </div>
 
         <p class="sr-only" role="status">{{ reorderAnnouncement }}</p>
 
-        <!-- Grouped Sections -->
-        <div ref="groupsContainer" class="space-y-5">
+        <UEmpty
+            v-if="orderedGroups.length === 0"
+            icon="i-lucide-folder-plus"
+            title="No wishlist groups yet"
+            description="Groups hold your wishes, like Living Room or Hobbies. Create one to add your first item."
+            :actions="[{ label: 'New Group', icon: 'i-lucide-plus', variant: 'soft', onClick: openCreateGroup }]"
+        />
+        <UEmpty
+            v-else-if="hasNoMatches"
+            icon="i-lucide-search-x"
+            title="No matching items"
+            description="Try another search or status."
+        />
+
+        <!-- Always rendered, because drag and drop attaches to this element once. -->
+        <div v-show="orderedGroups.length > 0 && !hasNoMatches" ref="groupsContainer" class="space-y-4">
             <UCard
                 v-for="group in orderedGroups"
                 :key="group.id"
-                :ui="isGroupCollapsed(group.id) ? { body: 'hidden', header: 'border-b-0' } : undefined"
+                :ui="{ header: isGroupCollapsed(group.id) ? 'border-b-0' : '', body: 'p-0 sm:p-0' }"
             >
                 <template #header>
-                    <div class="space-y-1.5 sm:space-y-0">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                                <span
-                                    class="group-drag-handle inline-flex items-center justify-center p-1 -ml-1 rounded text-muted hover:text-highlighted cursor-grab active:cursor-grabbing shrink-0"
-                                    title="Drag to reorder group"
-                                    aria-hidden="true"
-                                >
-                                    <UIcon name="i-lucide-grip-vertical" class="size-4" />
-                                </span>
-                                <UButton
-                                    size="sm"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-chevron-down"
-                                    :aria-label="isGroupCollapsed(group.id) ? 'Expand group' : 'Collapse group'"
-                                    :aria-expanded="!isGroupCollapsed(group.id)"
-                                    :ui="{
-                                        leadingIcon: [
-                                            'transition-transform duration-150',
-                                            isGroupCollapsed(group.id) ? '-rotate-90' : '',
-                                        ],
-                                    }"
-                                    class="shrink-0"
-                                    @click="toggleGroupCollapsed(group.id)"
-                                />
+                    <div class="flex items-center gap-2">
+                        <span
+                            class="group-drag-handle -ms-1.5 inline-flex shrink-0 cursor-grab p-1.5 text-muted hover:text-highlighted active:cursor-grabbing"
+                            title="Drag to reorder group"
+                            aria-hidden="true"
+                        >
+                            <UIcon name="i-lucide-grip-vertical" class="size-4" />
+                        </span>
+
+                        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 lg:flex-nowrap">
+                            <h2 class="flex min-w-0 max-lg:basis-full">
                                 <button
                                     type="button"
-                                    class="text-base sm:text-lg font-semibold text-highlighted hover:text-primary transition-colors text-left truncate"
+                                    class="truncate rounded-sm text-left text-lg font-semibold text-highlighted transition-colors hover:text-primary"
+                                    :title="group.name"
                                     @click="toggleGroupCollapsed(group.id)"
                                 >
                                     {{ group.name }}
                                 </button>
-                                <UBadge size="sm" color="neutral" variant="subtle" class="tabular-nums shrink-0">
-                                    {{ (filteredItemsByGroup.get(group.id) ?? []).length }}
-                                </UBadge>
-                                <UBadge
-                                    size="sm"
-                                    :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
-                                    variant="subtle"
-                                    class="hidden sm:inline-flex shrink-0"
-                                >
-                                    {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
-                                </UBadge>
-                                <UBadge
+                            </h2>
+                            <div class="flex shrink-0 items-center gap-3">
+                                <UBadge v-if="group.priority === 'must_have'" color="secondary" label="Must Have" />
+                                <ItemFact v-else label="Optional" />
+                                <ItemFact :label="itemCountLabel(group.id)" />
+                                <ItemFact
                                     v-if="group.target_date"
-                                    size="sm"
-                                    color="info"
-                                    variant="subtle"
                                     icon="i-lucide-calendar"
-                                    class="hidden md:inline-flex shrink-0"
-                                >
-                                    {{ group.target_date }}
-                                </UBadge>
+                                    :label="formatTargetDate(group.target_date)"
+                                    class="max-sm:hidden"
+                                />
                             </div>
+                            <span class="text-base font-semibold text-highlighted tabular-nums sm:ms-auto">
+                                {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
+                            </span>
+                        </div>
 
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                <span
-                                    class="hidden sm:inline-block text-base font-semibold text-highlighted tabular-nums mr-1"
-                                >
-                                    {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
-                                </span>
+                        <div class="-me-1.5 flex shrink-0 items-center">
+                            <UButton
+                                size="sm"
+                                variant="ghost"
+                                color="neutral"
+                                icon="i-lucide-plus"
+                                aria-label="Add item to group"
+                                class="max-sm:hidden"
+                                @click="openCreateItem(group.id)"
+                            />
+                            <UButton
+                                v-bind="disclosureButton"
+                                size="sm"
+                                variant="ghost"
+                                color="neutral"
+                                icon="i-lucide-chevron-down"
+                                :aria-label="isGroupCollapsed(group.id) ? 'Expand group' : 'Collapse group'"
+                                :aria-expanded="!isGroupCollapsed(group.id)"
+                                @click="toggleGroupCollapsed(group.id)"
+                            />
+                            <UDropdownMenu :items="groupMenuItems(group)">
                                 <UButton
                                     size="sm"
                                     variant="ghost"
                                     color="neutral"
-                                    icon="i-lucide-plus"
-                                    aria-label="Add item to group"
-                                    class="hidden sm:inline-flex"
-                                    @click="openCreateItem(group.id)"
+                                    icon="i-lucide-ellipsis-vertical"
+                                    :aria-label="`Group actions for ${group.name}`"
                                 />
-                                <UDropdownMenu :items="groupMenuItems(group)">
-                                    <UButton
-                                        size="sm"
-                                        variant="ghost"
-                                        color="neutral"
-                                        icon="i-lucide-ellipsis-vertical"
-                                        :aria-label="`Group actions for ${group.name}`"
-                                    />
-                                </UDropdownMenu>
-                            </div>
-                        </div>
-
-                        <!-- Mobile subtotal + priority row so group title never truncates -->
-                        <div class="flex sm:hidden items-center justify-between gap-2 pl-7">
-                            <UBadge
-                                size="xs"
-                                :color="group.priority === 'must_have' ? 'primary' : 'neutral'"
-                                variant="subtle"
-                            >
-                                {{ group.priority === 'must_have' ? 'Must Have' : 'Optional' }}
-                            </UBadge>
-                            <span class="text-sm font-semibold text-highlighted tabular-nums">
-                                {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
-                            </span>
+                            </UDropdownMenu>
                         </div>
                     </div>
                 </template>
 
-                <UEmpty
-                    v-if="(filteredItemsByGroup.get(group.id) ?? []).length === 0"
-                    variant="naked"
-                    icon="i-lucide-package-open"
-                    title="No items in this group"
-                    :actions="[
-                        {
-                            label: 'Add item',
-                            icon: 'i-lucide-plus',
-                            variant: 'soft',
-                            onClick: () => openCreateItem(group.id),
-                        },
-                    ]"
-                />
+                <UCollapsible :open="!isGroupCollapsed(group.id)">
+                    <template #content>
+                        <div class="p-4 sm:p-6">
+                            <UEmpty
+                                v-if="(filteredItemsByGroup.get(group.id) ?? []).length === 0"
+                                variant="naked"
+                                icon="i-lucide-package-open"
+                                title="No items here"
+                                description="Nothing in this group matches the current view."
+                                :actions="[
+                                    {
+                                        label: 'Add Item',
+                                        icon: 'i-lucide-plus',
+                                        variant: 'soft',
+                                        onClick: () => openCreateItem(group.id),
+                                    },
+                                ]"
+                            />
 
-                <div v-else class="divide-y divide-default">
-                    <WishlistItemRow
-                        v-for="item in filteredItemsByGroup.get(group.id)"
-                        :key="item.id"
-                        :item="item"
-                        :base-currency="baseCurrency"
-                        @toggle-purchased="handleTogglePurchased"
-                        @toggle-public="togglePublic"
-                        @reorder="reorderItem"
-                        @edit="openEditItem"
-                        @delete="deleteItem"
-                    />
-                </div>
+                            <div v-else class="divide-y divide-default">
+                                <WishlistItemRow
+                                    v-for="item in filteredItemsByGroup.get(group.id)"
+                                    :key="item.id"
+                                    :item="item"
+                                    :required-items="requiredItemsOf(item)"
+                                    :highlighted="item.id === locatedItemId"
+                                    :base-currency="baseCurrency"
+                                    @toggle-purchased="handleTogglePurchased"
+                                    @toggle-public="togglePublic"
+                                    @reorder="reorderItem"
+                                    @edit="openEditItem"
+                                    @delete="deleteItem"
+                                    @locate="locateItem"
+                                />
+                            </div>
+                        </div>
+                    </template>
+                </UCollapsible>
             </UCard>
         </div>
 
-        <!-- Group Modal -->
-        <UModal v-model:open="groupModalOpen" :title="editingGroupId ? 'Edit Group' : 'New Wishlist Group'">
+        <UModal
+            v-model:open="groupModalOpen"
+            :title="editingGroupId ? 'Edit Wishlist Group' : 'New Wishlist Group'"
+            description="Must Have groups are funded before Optional ones."
+        >
             <template #body>
-                <form class="space-y-4" @submit.prevent="saveGroup">
+                <form id="wishlist-group-form" class="space-y-4" @submit.prevent="saveGroup">
                     <UFormField label="Group Name" name="name" :error="groupForm.errors.name">
                         <UInput
                             v-model="groupForm.name"
@@ -831,31 +866,34 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                     <UFormField label="Priority" name="priority" :error="groupForm.errors.priority">
                         <USelect v-model="groupForm.priority" :items="priorityOptions" class="w-full" />
                     </UFormField>
-                    <UFormField label="Target Date (optional)" name="target_date" :error="groupForm.errors.target_date">
+                    <UFormField
+                        label="Target Date"
+                        hint="Optional"
+                        name="target_date"
+                        :error="groupForm.errors.target_date"
+                    >
                         <UInput v-model="groupForm.target_date" type="date" class="w-full" />
                     </UFormField>
-                    <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" label="Cancel" @click="groupModalOpen = false" />
-                        <UButton type="submit" color="primary" :loading="groupForm.processing" label="Save" />
-                    </div>
                 </form>
+            </template>
+            <template #footer>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="groupModalOpen = false" />
+                <UButton type="submit" form="wishlist-group-form" :loading="groupForm.processing" label="Save" />
             </template>
         </UModal>
 
-        <!-- Item Slideover -->
         <USlideover
             v-model:open="itemModalOpen"
             inset
             :title="editingItemId ? 'Edit Wishlist Item' : 'Add Wishlist Item'"
-            description="Paste a product link to autofill details and pick a photo, or enter manually."
+            description="Paste a product link to autofill details and pick a photo, or enter them manually."
         >
             <template #body>
                 <form id="wishlist-item-form" class="space-y-6" @submit.prevent="saveItem">
-                    <!-- Section 1: Product & Pricing -->
                     <div class="space-y-4">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">Product &amp; Pricing</p>
+                        <p class="text-base font-semibold text-highlighted">Product &amp; Pricing</p>
 
-                        <UFormField label="Product URL (optional)" name="url" :error="itemForm.errors.url">
+                        <UFormField label="Product URL" hint="Optional" name="url" :error="itemForm.errors.url">
                             <UFieldGroup class="w-full">
                                 <UInput v-model="itemForm.url" type="url" placeholder="https://..." class="flex-1" />
                                 <UButton
@@ -884,8 +922,9 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                             <UInput v-model="itemForm.name" placeholder="e.g. 4K Smart TV" class="w-full" required />
                         </UFormField>
 
-                        <div class="grid grid-cols-3 gap-3">
+                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
                             <UFormField
+                                class="max-sm:col-span-2"
                                 label="Unit Price"
                                 name="unit_price_minor"
                                 :error="itemForm.errors.unit_price_minor"
@@ -903,7 +942,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                             <UFormField label="Currency" name="currency" :error="itemForm.errors.currency">
                                 <USelect v-model="itemForm.currency" :items="currencyOptions" class="w-full" />
                             </UFormField>
-                            <UFormField label="Qty" name="quantity" :error="itemForm.errors.quantity">
+                            <UFormField label="Quantity" name="quantity" :error="itemForm.errors.quantity">
                                 <UInput
                                     v-model.number="itemForm.quantity"
                                     type="number"
@@ -916,16 +955,17 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                         </div>
 
                         <UFormField
-                            label="Product Image (optional)"
+                            label="Product Image"
+                            hint="Optional"
                             name="image_url"
                             :error="itemForm.errors.image_url"
                         >
-                            <div class="space-y-2.5">
+                            <div class="space-y-4">
                                 <UFieldGroup class="w-full">
                                     <UInput
                                         v-model="itemForm.image_url"
                                         type="url"
-                                        placeholder="Paste image URL or pick from page below..."
+                                        placeholder="https://..."
                                         class="flex-1"
                                     />
                                     <UButton
@@ -949,7 +989,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     />
                                 </UFieldGroup>
 
-                                <div v-if="visibleCandidateImages.length > 0" class="space-y-1.5">
+                                <div v-if="visibleCandidateImages.length > 0" class="space-y-2">
                                     <p class="text-xs text-muted">
                                         {{
                                             visibleCandidateImages.length > 1
@@ -957,7 +997,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                                 : 'Selected preview:'
                                         }}
                                     </p>
-                                    <div class="grid grid-cols-5 gap-2 max-h-40 overflow-y-auto p-0.5">
+                                    <div class="grid grid-cols-4 gap-2 sm:grid-cols-5">
                                         <button
                                             v-for="(img, index) in visibleCandidateImages"
                                             :key="img"
@@ -994,13 +1034,10 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
 
                     <USeparator />
 
-                    <!-- Section 2: Organization & Dependencies -->
                     <div class="space-y-4">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                            Organization &amp; Dependencies
-                        </p>
+                        <p class="text-base font-semibold text-highlighted">Organization &amp; Dependencies</p>
 
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <UFormField label="Group" name="group_id" :error="itemForm.errors.group_id">
                                 <USelect v-model="itemForm.group_id" :items="groupOptions" class="w-full" />
                             </UFormField>
@@ -1009,22 +1046,33 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                 name="assigned_to_id"
                                 :error="itemForm.errors.assigned_to_id"
                             >
-                                <USelect v-model="itemForm.assigned_to_id" :items="memberOptions" class="w-full" />
+                                <USelect
+                                    v-model="itemForm.assigned_to_id"
+                                    :items="memberOptions"
+                                    :icon="assignee ? undefined : 'i-lucide-users'"
+                                    :avatar="
+                                        assignee
+                                            ? { src: assignee.avatar_url ?? undefined, alt: assignee.name }
+                                            : undefined
+                                    "
+                                    class="w-full"
+                                />
                             </UFormField>
                         </div>
 
                         <UFormField
                             v-if="prerequisiteOptions.length > 0"
-                            label="Requires items (optional)"
+                            label="Required Items"
+                            hint="Optional"
+                            help="You get a warning if you buy this item before them."
                             name="required_item_ids"
-                            hint="Warn before buying without these"
                         >
                             <USelectMenu
                                 v-model="itemForm.required_item_ids"
                                 :items="prerequisiteOptions"
                                 value-key="value"
                                 multiple
-                                placeholder="Select required items..."
+                                placeholder="Select items"
                                 class="w-full"
                             />
                         </UFormField>
@@ -1032,85 +1080,63 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
 
                     <USeparator />
 
-                    <!-- Section 3: Notes & Visibility -->
                     <div class="space-y-4">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-muted">Notes &amp; Visibility</p>
+                        <p class="text-base font-semibold text-highlighted">Notes &amp; Visibility</p>
 
-                        <UFormField label="Notes (optional)" name="notes" :error="itemForm.errors.notes">
+                        <UFormField label="Notes" hint="Optional" name="notes" :error="itemForm.errors.notes">
                             <UTextarea
                                 v-model="itemForm.notes"
                                 :rows="2"
-                                placeholder="Size, color, model variant..."
+                                placeholder="e.g. size, color, model"
                                 class="w-full"
                             />
                         </UFormField>
 
-                        <div class="rounded-xl border border-default bg-elevated/50 p-3.5">
-                            <USwitch
-                                v-model="itemForm.is_public"
-                                label="Show on my public gift wishlist"
-                                description="Anyone with your /u/ link can view this item as a gift idea."
-                            />
-                        </div>
+                        <USwitch
+                            v-model="itemForm.is_public"
+                            label="Show on my public gift wishlist"
+                            description="Anyone with your /u/ link can view this item as a gift idea."
+                        />
                     </div>
                 </form>
             </template>
             <template #footer>
-                <div class="flex justify-end gap-2 w-full">
-                    <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="itemModalOpen = false" />
-                    <UButton
-                        type="submit"
-                        form="wishlist-item-form"
-                        color="primary"
-                        size="md"
-                        :loading="itemSaving"
-                        label="Save"
-                    />
-                </div>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="itemModalOpen = false" />
+                <UButton type="submit" form="wishlist-item-form" :loading="itemSaving" label="Save" />
             </template>
         </USlideover>
 
-        <!-- Purchase Confirm Modal -->
-        <UModal v-model:open="purchaseModalOpen" title="Mark as Purchased">
+        <UModal
+            v-model:open="purchaseModalOpen"
+            title="Mark as Purchased"
+            :description="`Mark &quot;${purchaseTarget?.name ?? ''}&quot; as purchased?`"
+        >
             <template #body>
                 <div class="space-y-4">
-                    <p class="text-sm text-default">
-                        Mark <strong class="text-highlighted">{{ purchaseTarget?.name }}</strong> as purchased?
-                    </p>
                     <UAlert
-                        v-if="purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0"
+                        v-if="purchaseBlockers.length > 0"
                         color="warning"
-                        variant="soft"
-                        icon="i-lucide-alert-triangle"
+                        variant="subtle"
+                        icon="i-lucide-triangle-alert"
                         title="Required items not purchased yet"
-                        :description="`This item requires: ${unpurchasedDependencies(purchaseTarget)
-                            .map((r) => r.name)
-                            .join(', ')}.`"
+                        :description="`This item requires: ${purchaseBlockers.map((r) => r.name).join(', ')}.`"
                     />
-                    <UFormField label="Optionally deduct from a savings account">
+                    <UFormField label="Deduct From Savings" hint="Optional" name="savings_account_id">
                         <USelect v-model="deductAccountId" :items="savingsOptions" class="w-full" />
                     </UFormField>
-                    <div class="flex justify-end gap-2">
-                        <UButton variant="ghost" color="neutral" label="Cancel" @click="purchaseModalOpen = false" />
-                        <UButton
-                            :color="
-                                purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
-                                    ? 'error'
-                                    : 'success'
-                            "
-                            size="md"
-                            icon="i-lucide-check"
-                            :label="
-                                purchaseTarget && unpurchasedDependencies(purchaseTarget).length > 0
-                                    ? 'Purchase Anyway'
-                                    : 'Confirm Purchase'
-                            "
-                            @click="confirmPurchase"
-                        />
-                    </div>
                 </div>
             </template>
+            <template #footer>
+                <UButton variant="ghost" color="neutral" label="Cancel" @click="purchaseModalOpen = false" />
+                <UButton
+                    :color="purchaseBlockers.length > 0 ? 'warning' : 'primary'"
+                    icon="i-lucide-check"
+                    :label="purchaseBlockers.length > 0 ? 'Purchase Anyway' : 'Confirm Purchase'"
+                    @click="confirmPurchase"
+                />
+            </template>
         </UModal>
+
         <ConfirmModal
             v-model:open="confirmModalOpen"
             :title="confirmAction?.title ?? 'Confirm'"

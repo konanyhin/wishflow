@@ -51,16 +51,15 @@ function submit() {
                 : 'Enter the 6-digit code from your authenticator app'
         "
     >
-        <form class="space-y-5" @submit.prevent="submit">
+        <form class="space-y-4" @submit.prevent="submit">
             <UFormField v-if="!useRecoveryCode" label="Authentication Code" name="code" :error="form.errors.code">
-                <div class="flex justify-center pt-1">
+                <div class="flex justify-center">
                     <UPinInput
                         v-model="pinDigits"
                         type="number"
                         :length="6"
                         :separator="3"
                         otp
-                        size="lg"
                         placeholder="○"
                         autofocus
                         @complete="submit"
@@ -72,7 +71,6 @@ function submit() {
                 <UInput
                     v-model="recoveryCode"
                     type="text"
-                    size="lg"
                     autocomplete="off"
                     placeholder="Enter recovery code"
                     class="w-full font-mono"
@@ -81,20 +79,16 @@ function submit() {
                 />
             </UFormField>
 
-            <UButton type="submit" color="primary" size="lg" block :loading="form.processing" :disabled="!canSubmit">
-                Verify
-            </UButton>
-
-            <div class="text-center">
-                <UButton
-                    type="button"
-                    variant="link"
-                    color="neutral"
-                    size="sm"
-                    :label="useRecoveryCode ? 'Use an authenticator code instead' : 'Use a recovery code instead'"
-                    @click="toggleMode"
-                />
-            </div>
+            <UButton type="submit" block :loading="form.processing" :disabled="!canSubmit"> Verify </UButton>
         </form>
+
+        <template #footer>
+            <UButton
+                variant="link"
+                class="p-0"
+                :label="useRecoveryCode ? 'Use an authenticator code instead' : 'Use a recovery code instead'"
+                @click="toggleMode"
+            />
+        </template>
     </AuthLayout>
 </template>

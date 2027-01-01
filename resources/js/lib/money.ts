@@ -56,3 +56,8 @@ export function parseToMinor(input: string | number): number {
 export function minorToInput(minor: number): string {
     return (minor / 100).toFixed(2);
 }
+
+/** Lets a long amount break after its currency code ("UAH 1,250.00"), never inside the number. */
+export function wrappable(amount: string): string {
+    return amount.replaceAll('\u00a0', ' ');
+}

@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
+import type { DropdownMenuItem } from '@nuxt/ui';
 import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
+import CopyField from '@/components/CopyField.vue';
+import HouseholdUser from '@/components/HouseholdUser.vue';
+import CreateHouseholdModal from '@/components/CreateHouseholdModal.vue';
+import CurrencySelect from '@/components/CurrencySelect.vue';
+import SectionCard from '@/components/SectionCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES, currencyName, formatCurrencyLabel } from '@/lib/money';
-import type { DemoConfig, ExchangeRate, SharedAuth } from '@/types';
+import { CURRENCIES } from '@/lib/money';
+import type { DemoConfig, ExchangeRate, HouseholdMember, SharedAuth } from '@/types';
 
 const props = defineProps<{
     rates: ExchangeRate[];
@@ -32,8 +38,6 @@ const inviteUrl = computed(() => {
     return `${window.location.origin}/register?invite=${code}`;
 });
 
-const { copy, copied } = useClipboard();
-const { copy: copyPublicUrl, copied: copiedPublicUrl } = useClipboard();
 const { copy: copyRecoveryCodes, copied: copiedRecoveryCodes } = useClipboard();
 const showRecoveryCodes = ref(false);
 
@@ -191,26 +195,13 @@ function saveHousehold() {
     householdForm.put('/settings/household', { preserveScroll: true });
 }
 
-const deleteHouseholdOpen = ref(false);
-const deletingHousehold = ref(false);
-
-function confirmDeleteHousehold() {
-    if (!household.value || !canDeleteHousehold.value) return;
-    deletingHousehold.value = true;
-    router.delete(`/settings/households/${household.value.id}`, {
-        onFinish: () => {
-            deletingHousehold.value = false;
-            deleteHouseholdOpen.value = false;
-        },
-    });
-}
-
 const confirmAction = ref<{
     title: string;
     description: string;
     confirmLabel: string;
     confirmColor?: 'primary' | 'error' | 'warning';
     confirmIcon?: string;
+    member?: { id: number; name: string };
     run: () => void;
 } | null>(null);
 const confirmLoading = ref(false);
@@ -223,6 +214,25 @@ const confirmModalOpen = computed({
 
 function executeConfirmAction() {
     confirmAction.value?.run();
+}
+
+function deleteHousehold() {
+    const target = household.value;
+    if (!target || !canDeleteHousehold.value) return;
+    confirmAction.value = {
+        title: 'Delete Household',
+        description: `Are you sure you want to delete "${target.name}"? This removes its wishlist, cash flow, savings accounts, exchange rates, and activity history. This action cannot be undone.`,
+        confirmLabel: 'Delete',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/settings/households/${target.id}`, {
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
 }
 
 function regenerateInvite() {
@@ -252,6 +262,7 @@ function regenerateInvite() {
 
 function removeMember(memberId: number, name: string) {
     confirmAction.value = {
+        member: { id: memberId, name },
         title: 'Remove Household Member',
         description: `Are you sure you want to remove ${name} from this household? They will lose access to this household immediately.`,
         confirmLabel: 'Remove Member',
@@ -270,17 +281,17 @@ function removeMember(memberId: number, name: string) {
     };
 }
 
-const resetLink = ref<{ name: string; url: string } | null>(null);
+const resetLink = ref<{ id: number; name: string; url: string } | null>(null);
 const resetLinkOpen = computed({
     get: () => resetLink.value !== null,
     set: (open: boolean) => {
         if (!open) resetLink.value = null;
     },
 });
-const { copy: copyResetLink, copied: copiedResetLink } = useClipboard();
 
 function createResetLink(memberId: number, name: string) {
     confirmAction.value = {
+        member: { id: memberId, name },
         title: 'Reset Password',
         description: `Create a link that lets ${name} choose a new password? Anyone who has the link can use it, so send it only to them.`,
         confirmLabel: 'Create Link',
@@ -296,7 +307,11 @@ function createResetLink(memberId: number, name: string) {
                     onSuccess: ({ flash }) => {
                         const link = flash.resetLink;
                         if (link) {
-                            resetLink.value = { name, url: window.location.origin + new URL(link).pathname };
+                            resetLink.value = {
+                                id: memberId,
+                                name,
+                                url: window.location.origin + new URL(link).pathname,
+                            };
                         }
                     },
                     onFinish: () => {
@@ -310,38 +325,29 @@ function createResetLink(memberId: number, name: string) {
 }
 
 const newHouseholdOpen = ref(false);
-const newHouseholdName = ref('');
-const newHouseholdCurrency = ref('USD');
-const newHouseholdSaving = ref(false);
 
-function resetNewHouseholdForm() {
-    newHouseholdName.value = '';
-    newHouseholdCurrency.value = 'USD';
-}
-
-function openNewHousehold() {
-    resetNewHouseholdForm();
-    newHouseholdOpen.value = true;
-}
-
-function createHousehold() {
-    newHouseholdSaving.value = true;
-    router.post(
-        '/settings/households',
-        {
-            name: newHouseholdName.value,
-            base_currency: newHouseholdCurrency.value,
-        },
-        {
-            onSuccess: () => {
-                newHouseholdOpen.value = false;
-                resetNewHouseholdForm();
+function memberMenuItems(member: HouseholdMember): DropdownMenuItem[][] {
+    return [
+        ...(isDemo.value
+            ? []
+            : [
+                  [
+                      {
+                          label: 'Reset password',
+                          icon: 'i-lucide-key-round',
+                          onSelect: () => createResetLink(member.id, member.name),
+                      },
+                  ],
+              ]),
+        [
+            {
+                label: 'Remove member',
+                icon: 'i-lucide-user-minus',
+                color: 'error' as const,
+                onSelect: () => removeMember(member.id, member.name),
             },
-            onFinish: () => {
-                newHouseholdSaving.value = false;
-            },
-        },
-    );
+        ],
+    ];
 }
 
 // Household: Currencies & Exchange Rates
@@ -458,248 +464,131 @@ function disable2fa() {
 
 const householdCurrencies = computed(() => (auth.value.currencies?.length ? auth.value.currencies : CURRENCIES));
 const currencyOptions = computed(() => householdCurrencies.value.map((c) => ({ label: c, value: c })));
-const availableCurrencyOptions = computed(() =>
-    (auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES).map((c) => ({
-        label: formatCurrencyLabel(c),
-        value: c,
-        name: currencyName(c),
-    })),
+const availableCurrencies = computed(() =>
+    auth.value.availableCurrencies?.length ? auth.value.availableCurrencies : CURRENCIES,
 );
-const addableCurrencyOptions = computed(() => {
+const addableCurrencies = computed(() => {
     const active = new Set(householdCurrencies.value.map((c) => c.toUpperCase()));
-    return availableCurrencyOptions.value.filter((opt) => !active.has(opt.value.toUpperCase()));
+    return availableCurrencies.value.filter((c) => !active.has(c.toUpperCase()));
 });
+
+const currencyFields = [
+    {
+        name: 'base_currency',
+        label: 'Base',
+        title: 'Base Currency',
+        help: "Your household's primary accounting currency. All incomes, expenses, savings, and wishlist items are converted into it for totals, surplus, and waterfall calculations.",
+    },
+    {
+        name: 'display_currency',
+        label: 'Display',
+        title: 'Display Currency',
+        help: 'The first quick-toggle currency on your Dashboard, to preview all totals and goals in another currency with one click.',
+    },
+    {
+        name: 'secondary_currency',
+        label: 'Secondary',
+        title: 'Secondary Currency',
+        help: 'A second quick-toggle currency on the Dashboard, useful for a savings, travel, or home-country currency.',
+    },
+] as const;
 </script>
 
 <template>
-    <AppLayout title="Settings">
-        <Head title="Settings" />
-
+    <AppLayout
+        title="Settings"
+        heading="Household & Account"
+        description="Manage your household, its currencies, and your own account"
+    >
         <template #actions>
-            <UButton size="md" color="primary" icon="i-lucide-plus" label="New Household" @click="openNewHousehold" />
+            <UButton icon="i-lucide-plus" label="New Household" @click="newHouseholdOpen = true" />
         </template>
 
-        <div class="max-w-3xl mx-auto w-full space-y-6">
-            <UTabs v-model="activeTab" :items="settingsTabs" :content="false" size="md" class="w-full" />
+        <template #controls>
+            <UTabs v-model="activeTab" :items="settingsTabs" :content="false" />
+        </template>
 
-            <!-- TAB 1: HOUSEHOLD SETTINGS (1-column) -->
-            <div v-if="activeTab === 'household'" class="space-y-6">
-                <!-- Household Currencies & Name -->
-                <UCard>
-                    <template #header>
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Household Currencies &amp; Name
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">Configure base and display currencies</p>
-                        </div>
-                    </template>
-                    <form class="space-y-4" @submit.prevent="saveHousehold">
+        <div v-if="activeTab === 'household'" class="grid items-start grid-cols-1 gap-6 xl:grid-cols-2">
+            <div class="min-w-0 space-y-6">
+                <SectionCard title="Household Currencies & Name" description="Configure base and display currencies">
+                    <form id="household-form" class="space-y-4" @submit.prevent="saveHousehold">
                         <UFormField label="Household Name" name="name" :error="householdForm.errors.name">
-                            <UInput v-model="householdForm.name" size="md" :disabled="!props.isOwner" class="w-full" />
+                            <UInput v-model="householdForm.name" :disabled="!props.isOwner" class="w-full" />
                         </UFormField>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <UFormField name="base_currency">
-                                <template #label>
-                                    <span class="inline-flex items-center gap-1.5">
-                                        <span>Base</span>
-                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
-                                            <button
-                                                type="button"
-                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
-                                                aria-label="What is Base currency?"
-                                            >
-                                                <UIcon name="i-lucide-circle-help" class="size-4" />
-                                            </button>
-                                            <template #content>
-                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
-                                                    <p class="font-semibold text-highlighted">Base Currency</p>
-                                                    <p>
-                                                        Your household's primary accounting currency. All incomes,
-                                                        expenses, savings, and wishlist items are converted into this
-                                                        currency for totals, surplus, and waterfall calculations.
-                                                    </p>
-                                                </div>
-                                            </template>
-                                        </UPopover>
-                                    </span>
-                                </template>
-                                <USelectMenu
-                                    v-model="householdForm.base_currency"
-                                    :items="availableCurrencyOptions"
-                                    value-key="value"
-                                    size="md"
-                                    :disabled="!props.isOwner"
-                                    class="w-full"
-                                >
-                                    <template #item-label="{ item }">
-                                        <span class="inline-flex items-center gap-2.5 min-w-0">
-                                            <span
-                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
-                                            >
-                                                {{ item.value }}
-                                            </span>
-                                            <span class="truncate">{{ item.name }}</span>
-                                        </span>
-                                    </template>
-                                </USelectMenu>
-                            </UFormField>
-                            <UFormField name="display_currency">
-                                <template #label>
-                                    <span class="inline-flex items-center gap-1.5">
-                                        <span>Display</span>
-                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
-                                            <button
-                                                type="button"
-                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
-                                                aria-label="What is Display currency?"
-                                            >
-                                                <UIcon name="i-lucide-circle-help" class="size-4" />
-                                            </button>
-                                            <template #content>
-                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
-                                                    <p class="font-semibold text-highlighted">Display Currency</p>
-                                                    <p>
-                                                        The first quick-toggle currency on your Dashboard overview so
-                                                        you can preview all totals and goals in another currency with
-                                                        one click.
-                                                    </p>
-                                                </div>
-                                            </template>
-                                        </UPopover>
-                                    </span>
-                                </template>
-                                <USelectMenu
-                                    v-model="householdForm.display_currency"
-                                    :items="availableCurrencyOptions"
-                                    value-key="value"
-                                    size="md"
-                                    :disabled="!props.isOwner"
-                                    class="w-full"
-                                >
-                                    <template #item-label="{ item }">
-                                        <span class="inline-flex items-center gap-2.5 min-w-0">
-                                            <span
-                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
-                                            >
-                                                {{ item.value }}
-                                            </span>
-                                            <span class="truncate">{{ item.name }}</span>
-                                        </span>
-                                    </template>
-                                </USelectMenu>
-                            </UFormField>
-                            <UFormField name="secondary_currency">
-                                <template #label>
-                                    <span class="inline-flex items-center gap-1.5">
-                                        <span>Secondary</span>
-                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
-                                            <button
-                                                type="button"
-                                                class="inline-flex items-center text-muted hover:text-highlighted transition-colors focus:outline-none"
-                                                aria-label="What is Secondary currency?"
-                                            >
-                                                <UIcon name="i-lucide-circle-help" class="size-4" />
-                                            </button>
-                                            <template #content>
-                                                <div class="p-3 max-w-xs text-xs text-toned leading-relaxed space-y-1">
-                                                    <p class="font-semibold text-highlighted">Secondary Currency</p>
-                                                    <p>
-                                                        A second quick-toggle currency on the Dashboard — useful for a
-                                                        savings, travel, or home-country currency alongside Base and
-                                                        Display.
-                                                    </p>
-                                                </div>
-                                            </template>
-                                        </UPopover>
-                                    </span>
-                                </template>
-                                <USelectMenu
-                                    v-model="householdForm.secondary_currency"
-                                    :items="availableCurrencyOptions"
-                                    value-key="value"
-                                    size="md"
-                                    :disabled="!props.isOwner"
-                                    class="w-full"
-                                >
-                                    <template #item-label="{ item }">
-                                        <span class="inline-flex items-center gap-2.5 min-w-0">
-                                            <span
-                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
-                                            >
-                                                {{ item.value }}
-                                            </span>
-                                            <span class="truncate">{{ item.name }}</span>
-                                        </span>
-                                    </template>
-                                </USelectMenu>
-                            </UFormField>
-                        </div>
-                        <div v-if="props.isOwner" class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-                            <UTooltip
-                                :text="
-                                    canDeleteHousehold
-                                        ? 'Permanently delete this household'
-                                        : 'You must keep at least one household'
-                                "
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <UFormField
+                                v-for="field in currencyFields"
+                                :key="field.name"
+                                :name="field.name"
+                                :error="householdForm.errors[field.name]"
                             >
-                                <UButton
-                                    type="button"
-                                    color="error"
-                                    variant="soft"
-                                    size="md"
-                                    icon="i-lucide-trash-2"
-                                    :disabled="!canDeleteHousehold"
-                                    label="Delete Household"
-                                    @click="deleteHouseholdOpen = true"
+                                <template #label>
+                                    <span class="inline-flex items-center gap-1">
+                                        {{ field.label }}
+                                        <UPopover mode="hover" :open-delay="150" :close-delay="100">
+                                            <button
+                                                type="button"
+                                                class="inline-flex rounded-full text-muted outline-primary/25 transition-colors hover:text-highlighted focus-visible:outline-3"
+                                                :aria-label="`What is ${field.label} currency?`"
+                                            >
+                                                <UIcon name="i-lucide-circle-help" class="size-4" />
+                                            </button>
+                                            <template #content>
+                                                <div class="max-w-xs p-4 text-sm text-muted">
+                                                    <p class="font-semibold text-highlighted">{{ field.title }}</p>
+                                                    <p class="mt-1">{{ field.help }}</p>
+                                                </div>
+                                            </template>
+                                        </UPopover>
+                                    </span>
+                                </template>
+                                <CurrencySelect
+                                    v-model="householdForm[field.name]"
+                                    :currencies="availableCurrencies"
+                                    :disabled="!props.isOwner"
                                 />
-                            </UTooltip>
-                            <UButton
-                                type="submit"
-                                color="primary"
-                                size="md"
-                                :loading="householdForm.processing"
-                                label="Save Household"
-                            />
+                            </UFormField>
                         </div>
                     </form>
-                </UCard>
-
-                <!-- Household Members & Invite Link -->
-                <UCard>
-                    <template #header>
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Household Members &amp; Invite Link
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">Share a private link — no email server required</p>
-                        </div>
+                    <template v-if="props.isOwner" #footer>
+                        <UTooltip
+                            :text="
+                                canDeleteHousehold
+                                    ? 'Permanently delete this household'
+                                    : 'You must keep at least one household'
+                            "
+                        >
+                            <UButton
+                                color="error"
+                                variant="soft"
+                                icon="i-lucide-trash-2"
+                                class="me-auto"
+                                :disabled="!canDeleteHousehold"
+                                label="Delete Household"
+                                @click="deleteHousehold"
+                            />
+                        </UTooltip>
+                        <UButton
+                            type="submit"
+                            form="household-form"
+                            :loading="householdForm.processing"
+                            label="Save"
+                            aria-label="Save Household"
+                        />
                     </template>
+                </SectionCard>
 
-                    <div class="space-y-4">
+                <SectionCard
+                    title="Household Members & Invite Link"
+                    description="Share a private link — no email server required"
+                >
+                    <div class="space-y-6">
                         <div class="flex items-center gap-2">
-                            <UFieldGroup class="flex-1 min-w-0">
-                                <UInput
-                                    :model-value="inviteUrl"
-                                    aria-label="Invite link"
-                                    readonly
-                                    size="md"
-                                    class="flex-1 font-mono text-sm"
-                                />
-                                <UButton
-                                    size="md"
-                                    color="neutral"
-                                    variant="outline"
-                                    :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-                                    :label="copied ? 'Copied' : 'Copy'"
-                                    @click="copy(inviteUrl)"
-                                />
-                            </UFieldGroup>
+                            <CopyField :value="inviteUrl" label="Invite link" class="min-w-0 flex-1" />
                             <UTooltip v-if="props.isOwner" text="Regenerate invite link">
                                 <UButton
-                                    size="md"
                                     color="neutral"
-                                    variant="ghost"
+                                    variant="outline"
                                     icon="i-lucide-refresh-cw"
                                     aria-label="Regenerate invite link"
                                     @click="regenerateInvite"
@@ -707,394 +596,266 @@ const addableCurrencyOptions = computed(() => {
                             </UTooltip>
                         </div>
 
-                        <div class="divide-y divide-default border-t border-default pt-1">
+                        <div class="divide-y divide-default">
                             <div
                                 v-for="m in auth.members"
                                 :key="m.id"
-                                class="py-3 flex items-center justify-between gap-3"
+                                class="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
                             >
-                                <div class="flex items-center gap-3 min-w-0">
-                                    <UAvatar
-                                        :src="m.avatar_url ?? undefined"
-                                        :alt="m.name"
-                                        size="sm"
-                                        class="shrink-0"
-                                    />
-                                    <div class="min-w-0">
-                                        <p class="text-sm sm:text-base font-medium text-highlighted truncate">
-                                            {{ m.name }}
-                                        </p>
-                                        <p class="text-xs sm:text-sm text-muted truncate">{{ m.email }}</p>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-2 shrink-0">
-                                    <UBadge
-                                        size="sm"
-                                        :color="m.role === 'owner' ? 'primary' : 'neutral'"
-                                        variant="subtle"
-                                    >
-                                        {{ m.role }}
-                                    </UBadge>
-                                    <UTooltip
-                                        v-if="props.isOwner && m.role !== 'owner' && !isDemo"
-                                        text="Reset password"
-                                    >
-                                        <UButton
-                                            size="xs"
-                                            color="neutral"
-                                            variant="ghost"
-                                            icon="i-lucide-key-round"
-                                            :aria-label="`Reset password for ${m.name}`"
-                                            @click="createResetLink(m.id, m.name)"
-                                        />
-                                    </UTooltip>
+                                <HouseholdUser :user-id="m.id" :name="m.name" size="xl" class="flex-1" />
+                                <span class="shrink-0 text-sm text-muted">{{
+                                    m.role === 'owner' ? 'Owner' : 'Member'
+                                }}</span>
+                                <UDropdownMenu
+                                    v-if="props.isOwner && m.id !== auth.user?.id && m.role !== 'owner'"
+                                    :items="memberMenuItems(m)"
+                                >
                                     <UButton
-                                        v-if="props.isOwner && m.id !== auth.user?.id"
-                                        size="xs"
-                                        color="error"
+                                        size="sm"
+                                        color="neutral"
                                         variant="ghost"
-                                        icon="i-lucide-user-minus"
-                                        aria-label="Remove member"
-                                        @click="removeMember(m.id, m.name)"
+                                        icon="i-lucide-ellipsis-vertical"
+                                        class="-me-1.5"
+                                        :aria-label="`Member actions for ${m.name}`"
                                     />
-                                </div>
+                                </UDropdownMenu>
                             </div>
                         </div>
                     </div>
-                </UCard>
+                </SectionCard>
+            </div>
 
-                <!-- Exchange Rates -->
-                <UCard>
-                    <template #header>
-                        <div class="flex items-center justify-between gap-3 flex-wrap">
-                            <div>
-                                <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                    Currencies &amp; Exchange Rates
-                                </h2>
-                                <p class="text-sm text-muted mt-0.5">
-                                    Auto-updated daily · Add any world currency or pin custom overrides
-                                </p>
-                            </div>
+            <SectionCard
+                title="Currencies & Exchange Rates"
+                description="Auto-updated daily · Add any world currency or pin custom overrides"
+                class="min-w-0"
+            >
+                <template #actions>
+                    <UButton
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-refresh-cw"
+                        label="Refresh Live"
+                        @click="refreshLiveRates"
+                    />
+                </template>
+
+                <div class="space-y-6">
+                    <UAlert color="neutral" variant="subtle" icon="i-lucide-info" title="Where the rates come from">
+                        <template #description>
+                            Live mid-market rates are sourced from
+                            <ULink
+                                href="https://www.exchangerate-api.com"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-medium text-primary underline underline-offset-2"
+                            >
+                                ExchangeRate-API Open</ULink
+                            >
+                            every day at 07:00 UTC and cached for 12 hours. Use Refresh Live for an immediate fetch.
+                            Rates marked Manual are never overwritten.
+                        </template>
+                    </UAlert>
+
+                    <form
+                        v-if="props.isOwner && addableCurrencies.length > 0"
+                        class="flex items-end gap-2"
+                        @submit.prevent="addHouseholdCurrency"
+                    >
+                        <UFormField label="Add Currency to Household" class="min-w-0 flex-1">
+                            <CurrencySelect
+                                v-model="addCurrencyCode"
+                                :currencies="addableCurrencies"
+                                placeholder="Search world currencies"
+                            />
+                        </UFormField>
+                        <UButton
+                            type="submit"
+                            color="neutral"
+                            variant="outline"
+                            icon="i-lucide-plus"
+                            :disabled="!addCurrencyCode"
+                            :loading="addingCurrency"
+                            label="Add"
+                            aria-label="Add Currency"
+                        />
+                    </form>
+
+                    <div v-if="props.rates.length > 0" class="divide-y divide-default">
+                        <div
+                            v-for="r in props.rates"
+                            :key="r.id"
+                            class="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
+                        >
+                            <span class="min-w-0 flex-1 text-base font-medium text-highlighted">
+                                {{ r.base_currency }} → {{ r.quote_currency }}
+                            </span>
+                            <span class="text-base font-semibold text-highlighted tabular-nums">{{ r.rate }}</span>
+                            <span class="flex w-16 shrink-0 justify-end text-sm text-muted">
+                                <UBadge v-if="r.is_manual" color="info" label="Manual" />
+                                <template v-else>Auto</template>
+                            </span>
                             <UButton
-                                size="md"
-                                color="primary"
-                                variant="soft"
-                                icon="i-lucide-refresh-cw"
-                                label="Refresh Live"
-                                @click="refreshLiveRates"
+                                v-if="props.isOwner"
+                                size="sm"
+                                color="error"
+                                variant="ghost"
+                                icon="i-lucide-trash-2"
+                                class="-me-1.5"
+                                :aria-label="`Remove ${r.base_currency} to ${r.quote_currency} rate`"
+                                @click="removeRate(r.id, `${r.base_currency} → ${r.quote_currency}`)"
                             />
                         </div>
-                    </template>
+                    </div>
 
-                    <div class="space-y-6">
-                        <div
-                            class="rounded-xl border border-default bg-elevated/40 px-4 py-3 flex items-start gap-3 text-xs sm:text-sm text-muted"
-                        >
-                            <UIcon name="i-lucide-info" class="size-4 text-primary shrink-0 mt-0.5" />
-                            <p class="leading-relaxed">
-                                Live mid-market rates are sourced from
-                                <a
-                                    href="https://www.exchangerate-api.com"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="font-medium text-default underline underline-offset-2 hover:text-primary"
-                                >
-                                    ExchangeRate-API Open
-                                </a>
-                                (<span class="font-mono text-xs">open.er-api.com</span>, 160+ ISO currencies), synced
-                                automatically every day at <span class="font-medium text-default">07:00 UTC</span> and
-                                cached for 12 hours. Use <span class="font-medium text-default">Refresh Live</span> for
-                                an immediate fetch; rates marked <span class="font-medium text-default">manual</span>
-                                are never overwritten.
-                            </p>
+                    <section v-if="props.isOwner" class="space-y-4 border-t border-default pt-6">
+                        <div>
+                            <h3 class="text-base font-semibold text-highlighted">Pin or Override a Rate</h3>
+                            <p class="mt-1 text-sm text-muted">Set a custom exchange rate for this household</p>
                         </div>
-
-                        <form
-                            v-if="props.isOwner && addableCurrencyOptions.length > 0"
-                            class="flex flex-col sm:flex-row sm:items-end gap-3 pb-4 border-b border-default"
-                            @submit.prevent="addHouseholdCurrency"
-                        >
-                            <UFormField label="Add currency to household" class="flex-1 min-w-0">
-                                <USelectMenu
-                                    v-model="addCurrencyCode"
-                                    :items="addableCurrencyOptions"
-                                    value-key="value"
-                                    placeholder="Search 160+ world currencies (e.g. CHF, JPY, CZK)..."
-                                    size="md"
-                                    class="w-full"
-                                >
-                                    <template #item-label="{ item }">
-                                        <span class="inline-flex items-center gap-2.5 min-w-0">
-                                            <span
-                                                class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
-                                            >
-                                                {{ item.value }}
-                                            </span>
-                                            <span class="truncate">{{ item.name }}</span>
-                                        </span>
-                                    </template>
-                                </USelectMenu>
-                            </UFormField>
-                            <div class="flex justify-end shrink-0">
-                                <UButton
-                                    type="submit"
-                                    size="md"
-                                    color="primary"
-                                    icon="i-lucide-plus"
-                                    :disabled="!addCurrencyCode"
-                                    :loading="addingCurrency"
-                                    label="Add Currency"
-                                />
-                            </div>
-                        </form>
-
-                        <div class="divide-y divide-default text-sm">
-                            <div
-                                v-for="r in props.rates"
-                                :key="r.id"
-                                class="py-3 first:pt-0 flex items-center justify-between gap-3"
-                            >
-                                <span class="font-mono font-medium text-highlighted tracking-tight">
-                                    {{ r.base_currency }} → {{ r.quote_currency }}
-                                </span>
-                                <div class="flex items-center gap-2.5">
-                                    <span class="font-mono text-sm sm:text-base tabular-nums text-default">
-                                        {{ r.rate }}
-                                    </span>
-                                    <UBadge size="sm" :color="r.is_manual ? 'warning' : 'neutral'" variant="subtle">
-                                        {{ r.is_manual ? 'manual' : 'auto' }}
-                                    </UBadge>
-                                    <UButton
-                                        v-if="props.isOwner"
-                                        size="xs"
-                                        color="error"
-                                        variant="ghost"
-                                        icon="i-lucide-trash-2"
-                                        :aria-label="`Remove ${r.base_currency} to ${r.quote_currency} rate`"
-                                        @click="removeRate(r.id, `${r.base_currency} → ${r.quote_currency}`)"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        <form
-                            v-if="props.isOwner"
-                            class="rounded-xl border border-default bg-elevated/40 p-4 sm:p-5 space-y-4"
-                            @submit.prevent="saveRate"
-                        >
-                            <div>
-                                <p class="text-sm font-semibold text-highlighted">Pin or override a rate</p>
-                                <p class="text-xs text-muted mt-0.5">Set a custom exchange rate for this household</p>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <UFormField label="From" name="base_currency">
-                                    <USelect
-                                        v-model="rateForm.base_currency"
-                                        :items="currencyOptions"
-                                        size="md"
-                                        class="w-full"
-                                    />
+                        <form id="rate-form" class="space-y-4" @submit.prevent="saveRate">
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <UFormField label="From" name="base_currency" :error="rateForm.errors.base_currency">
+                                    <USelect v-model="rateForm.base_currency" :items="currencyOptions" class="w-full" />
                                 </UFormField>
-                                <UFormField label="To" name="quote_currency">
+                                <UFormField label="To" name="quote_currency" :error="rateForm.errors.quote_currency">
                                     <USelect
                                         v-model="rateForm.quote_currency"
                                         :items="currencyOptions"
-                                        size="md"
                                         class="w-full"
                                     />
                                 </UFormField>
                                 <UFormField label="Rate" name="rate" :error="rateForm.errors.rate">
-                                    <UInput
-                                        v-model="rateForm.rate"
-                                        size="md"
-                                        placeholder="4.11"
-                                        class="w-full"
-                                        required
-                                    />
+                                    <UInput v-model="rateForm.rate" placeholder="e.g. 4.11" class="w-full" required />
                                 </UFormField>
                             </div>
-
-                            <USwitch v-model="rateForm.is_manual" size="md" label="Pin manual (skip auto-sync)" />
-
-                            <div class="flex justify-end pt-1">
-                                <UButton
-                                    type="submit"
-                                    size="md"
-                                    color="primary"
-                                    :loading="rateForm.processing"
-                                    label="Save Rate"
-                                />
-                            </div>
+                            <USwitch
+                                v-model="rateForm.is_manual"
+                                label="Pin this rate"
+                                description="The daily update will not change it."
+                            />
                         </form>
-                    </div>
-                </UCard>
-            </div>
-
-            <!-- TAB 2: ACCOUNT SETTINGS (1-column) -->
-            <div v-else class="space-y-6">
-                <!-- Profile & Avatar -->
-                <UCard>
-                    <template #header>
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Profile &amp; Avatar
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">Update your personal name, email, and profile photo</p>
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                            <UButton
+                                type="submit"
+                                form="rate-form"
+                                :loading="rateForm.processing"
+                                label="Save"
+                                aria-label="Save Rate"
+                            />
                         </div>
-                    </template>
+                    </section>
+                </div>
+            </SectionCard>
+        </div>
 
-                    <form class="space-y-5" @submit.prevent="saveProfile">
-                        <div class="flex flex-wrap items-center gap-4">
+        <div v-else class="grid items-start grid-cols-1 gap-6 xl:grid-cols-2">
+            <div class="min-w-0 space-y-6">
+                <SectionCard title="Profile & Avatar" description="Update your name, email, and profile photo">
+                    <form id="profile-form" class="space-y-4" @submit.prevent="saveProfile">
+                        <div class="flex items-center gap-4">
                             <UAvatar
                                 :src="profileForm.avatar_url || undefined"
                                 :alt="profileForm.name || auth.user?.name || 'User'"
                                 size="3xl"
-                                class="shrink-0 ring-2 ring-default"
                             />
-                            <div class="space-y-2 min-w-0 flex-1">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <input
-                                        ref="avatarInputRef"
-                                        type="file"
-                                        accept="image/png,image/jpeg,image/webp,image/gif"
-                                        class="hidden"
-                                        @change="onAvatarSelected"
-                                    />
-                                    <UButton
-                                        type="button"
-                                        size="sm"
-                                        color="neutral"
-                                        variant="outline"
-                                        icon="i-lucide-upload"
-                                        :loading="avatarProcessing"
-                                        label="Upload photo"
-                                        @click="triggerAvatarPicker"
-                                    />
-                                    <UButton
-                                        v-if="profileForm.avatar_url"
-                                        type="button"
-                                        size="sm"
-                                        color="error"
-                                        variant="ghost"
-                                        icon="i-lucide-trash-2"
-                                        label="Remove"
-                                        @click="removeAvatar"
-                                    />
-                                </div>
-                                <p class="text-xs text-muted">PNG, JPG, WebP, or GIF · auto-cropped to 256×256</p>
-                                <p v-if="avatarError || profileForm.errors.avatar_url" class="text-xs text-error">
-                                    {{ avatarError ?? profileForm.errors.avatar_url }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <UFormField label="Display Name" name="name" :error="profileForm.errors.name">
-                            <UInput v-model="profileForm.name" size="md" class="w-full" required />
-                        </UFormField>
-
-                        <UFormField label="Email Address" name="email" :error="profileForm.errors.email">
-                            <UInput v-model="profileForm.email" type="email" size="md" class="w-full" required />
-                        </UFormField>
-
-                        <div class="flex justify-end pt-1">
-                            <UButton
-                                type="submit"
-                                color="primary"
-                                size="md"
-                                :loading="profileForm.processing"
-                                label="Save Profile"
-                            />
-                        </div>
-                    </form>
-                </UCard>
-
-                <!-- Public Gift Wishlist -->
-                <UCard>
-                    <template #header>
-                        <div class="flex items-center justify-between gap-3 flex-wrap">
-                            <div>
-                                <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                    Public Gift Wishlist
-                                </h2>
-                                <p class="text-sm text-muted mt-0.5">
-                                    Share a view-only gift list of items you mark as public
-                                </p>
-                            </div>
-                            <UButton
-                                v-if="publicWishlistUrl"
-                                :href="publicWishlistUrl"
-                                target="_blank"
-                                size="md"
-                                variant="soft"
-                                color="primary"
-                                trailing-icon="i-lucide-external-link"
-                                label="Open Public Page"
-                            />
-                        </div>
-                    </template>
-
-                    <div class="space-y-4">
-                        <form @submit.prevent="savePublicProfile">
-                            <UFormField
-                                label="Public URL Slug (/u/your-slug)"
-                                name="username"
-                                :error="publicProfileForm.errors.username"
-                            >
-                                <UFieldGroup class="w-full">
-                                    <UInput
-                                        v-model="publicProfileForm.username"
-                                        size="md"
-                                        placeholder="e.g. arsenii"
-                                        class="flex-1 font-mono"
-                                        required
-                                    />
-                                    <UButton
-                                        type="submit"
-                                        size="md"
-                                        color="primary"
-                                        :loading="publicProfileForm.processing"
-                                        label="Save"
-                                    />
-                                </UFieldGroup>
-                            </UFormField>
-                        </form>
-
-                        <div v-if="publicWishlistUrl" class="space-y-1.5">
-                            <p class="text-sm font-medium text-default">Shareable link</p>
-                            <UFieldGroup class="w-full">
-                                <UInput
-                                    :model-value="publicWishlistUrl"
-                                    aria-label="Public wishlist link"
-                                    readonly
-                                    size="md"
-                                    class="flex-1 font-mono text-sm"
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input
+                                    ref="avatarInputRef"
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/gif"
+                                    class="hidden"
+                                    @change="onAvatarSelected"
                                 />
                                 <UButton
-                                    size="md"
                                     color="neutral"
                                     variant="outline"
-                                    :icon="copiedPublicUrl ? 'i-lucide-check' : 'i-lucide-copy'"
-                                    :label="copiedPublicUrl ? 'Copied' : 'Copy'"
-                                    @click="copyPublicUrl(publicWishlistUrl)"
+                                    icon="i-lucide-upload"
+                                    :loading="avatarProcessing"
+                                    label="Upload Photo"
+                                    @click="triggerAvatarPicker"
                                 />
-                            </UFieldGroup>
+                                <UButton
+                                    v-if="profileForm.avatar_url"
+                                    color="error"
+                                    variant="ghost"
+                                    icon="i-lucide-trash-2"
+                                    label="Remove"
+                                    @click="removeAvatar"
+                                />
+                            </div>
                         </div>
-                    </div>
-                </UCard>
+                        <p v-if="avatarError || profileForm.errors.avatar_url" role="alert" class="text-sm text-error">
+                            {{ avatarError ?? profileForm.errors.avatar_url }}
+                        </p>
+                        <p v-else class="text-sm text-muted">PNG, JPG, WebP, or GIF. Cropped to a square.</p>
 
-                <!-- Change Password -->
-                <UCard>
-                    <template #header>
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Change Password
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">Use a strong password with at least 8 characters</p>
-                        </div>
+                        <UFormField label="Display Name" name="name" :error="profileForm.errors.name">
+                            <UInput v-model="profileForm.name" class="w-full" required />
+                        </UFormField>
+                        <UFormField label="Email Address" name="email" :error="profileForm.errors.email">
+                            <UInput v-model="profileForm.email" type="email" class="w-full" required />
+                        </UFormField>
+                    </form>
+                    <template #footer>
+                        <UButton
+                            type="submit"
+                            form="profile-form"
+                            :loading="profileForm.processing"
+                            label="Save"
+                            aria-label="Save Profile"
+                        />
+                    </template>
+                </SectionCard>
+
+                <SectionCard
+                    title="Public Gift Wishlist"
+                    description="Share a view-only gift list of items you mark as public"
+                >
+                    <template v-if="publicWishlistUrl" #actions>
+                        <UButton
+                            :href="publicWishlistUrl"
+                            target="_blank"
+                            variant="outline"
+                            color="neutral"
+                            trailing-icon="i-lucide-external-link"
+                            label="Open Page"
+                        />
                     </template>
 
-                    <form class="space-y-4" @submit.prevent="savePassword">
+                    <form id="public-profile-form" class="space-y-4" @submit.prevent="savePublicProfile">
+                        <UFormField
+                            label="Public URL Slug"
+                            hint="/u/your-slug"
+                            name="username"
+                            :error="publicProfileForm.errors.username"
+                        >
+                            <UInput
+                                v-model="publicProfileForm.username"
+                                placeholder="e.g. alex"
+                                class="w-full"
+                                required
+                            />
+                        </UFormField>
+                        <UFormField v-if="publicWishlistUrl" label="Shareable Link">
+                            <CopyField :value="publicWishlistUrl" label="Public wishlist link" />
+                        </UFormField>
+                    </form>
+                    <template #footer>
+                        <UButton
+                            type="submit"
+                            form="public-profile-form"
+                            :loading="publicProfileForm.processing"
+                            label="Save"
+                            aria-label="Save Public Gift Wishlist"
+                        />
+                    </template>
+                </SectionCard>
+            </div>
+
+            <div class="min-w-0 space-y-6">
+                <SectionCard title="Change Password" description="Use a strong password with at least 8 characters">
+                    <form id="password-form" class="space-y-4" @submit.prevent="savePassword">
                         <UFormField
                             label="Current Password"
                             name="current_password"
@@ -1104,25 +865,21 @@ const addableCurrencyOptions = computed(() => {
                                 v-model="passwordForm.current_password"
                                 type="password"
                                 autocomplete="current-password"
-                                size="md"
                                 class="w-full"
                                 required
                             />
                         </UFormField>
-
                         <UFormField label="New Password" name="password" :error="passwordForm.errors.password">
                             <UInput
                                 v-model="passwordForm.password"
                                 type="password"
                                 autocomplete="new-password"
-                                size="md"
                                 class="w-full"
                                 required
                             />
                         </UFormField>
-
                         <UFormField
-                            label="Confirm New Password"
+                            label="Repeat New Password"
                             name="password_confirmation"
                             :error="passwordForm.errors.password_confirmation"
                         >
@@ -1130,37 +887,26 @@ const addableCurrencyOptions = computed(() => {
                                 v-model="passwordForm.password_confirmation"
                                 type="password"
                                 autocomplete="new-password"
-                                size="md"
                                 class="w-full"
                                 required
                             />
                         </UFormField>
-
-                        <div class="flex justify-end pt-1">
-                            <UButton
-                                type="submit"
-                                color="primary"
-                                size="md"
-                                :loading="passwordForm.processing"
-                                label="Update Password"
-                            />
-                        </div>
                     </form>
-                </UCard>
-
-                <!-- Two-Factor Authentication -->
-                <UCard>
-                    <template #header>
-                        <div>
-                            <h2 class="text-base sm:text-lg font-semibold text-highlighted leading-snug">
-                                Two-Factor Authentication (TOTP)
-                            </h2>
-                            <p class="text-sm text-muted mt-0.5">
-                                Optional authenticator app protection for your account
-                            </p>
-                        </div>
+                    <template #footer>
+                        <UButton
+                            type="submit"
+                            form="password-form"
+                            :loading="passwordForm.processing"
+                            label="Save"
+                            aria-label="Save Password"
+                        />
                     </template>
+                </SectionCard>
 
+                <SectionCard
+                    title="Two-Factor Authentication (TOTP)"
+                    description="Optional authenticator app protection for your account"
+                >
                     <div v-if="auth.user?.has_two_factor" class="space-y-4">
                         <UAlert
                             color="success"
@@ -1168,183 +914,102 @@ const addableCurrencyOptions = computed(() => {
                             icon="i-lucide-shield-check"
                             title="Two-factor authentication is enabled"
                         />
-                        <div
-                            v-if="props.recoveryCodes?.length"
-                            class="rounded-xl bg-elevated/60 p-4 border border-default space-y-3"
-                        >
-                            <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Recovery Codes</p>
-                                <div class="flex items-center gap-1.5">
-                                    <UButton
-                                        size="xs"
-                                        color="neutral"
-                                        variant="outline"
-                                        :icon="showRecoveryCodes ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-                                        :label="showRecoveryCodes ? 'Hide' : 'Reveal'"
-                                        @click="showRecoveryCodes = !showRecoveryCodes"
-                                    />
-                                    <UButton
-                                        size="xs"
-                                        color="neutral"
-                                        variant="outline"
-                                        :icon="copiedRecoveryCodes ? 'i-lucide-check' : 'i-lucide-copy'"
-                                        :label="copiedRecoveryCodes ? 'Copied' : 'Copy'"
-                                        @click="copyRecoveryCodes(props.recoveryCodes.join('\n'))"
-                                    />
-                                </div>
+                        <section v-if="props.recoveryCodes?.length" class="space-y-4">
+                            <div>
+                                <h3 class="text-base font-semibold text-highlighted">Recovery Codes</h3>
+                                <p class="mt-1 text-sm text-muted">
+                                    Each code signs you in once if you lose your authenticator app
+                                </p>
                             </div>
                             <div
-                                class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs text-default transition-[filter] duration-150"
-                                :class="showRecoveryCodes ? '' : 'blur-sm select-none'"
+                                class="grid grid-cols-2 gap-2 font-mono text-sm text-default transition-[filter] duration-200"
+                                :class="{ 'blur-sm select-none': !showRecoveryCodes }"
                             >
-                                <span v-for="code in props.recoveryCodes" :key="code">{{ code }}</span>
+                                <span v-for="code in props.recoveryCodes" :key="code" class="wrap-anywhere">
+                                    {{ code }}
+                                </span>
                             </div>
-                        </div>
-                        <div class="flex justify-end">
-                            <UButton color="error" variant="soft" size="md" label="Disable 2FA" @click="disable2fa" />
-                        </div>
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                                <UButton
+                                    color="neutral"
+                                    variant="outline"
+                                    :icon="showRecoveryCodes ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                                    :label="showRecoveryCodes ? 'Hide' : 'Reveal'"
+                                    @click="showRecoveryCodes = !showRecoveryCodes"
+                                />
+                                <UButton
+                                    color="neutral"
+                                    variant="outline"
+                                    :icon="copiedRecoveryCodes ? 'i-lucide-check' : 'i-lucide-copy'"
+                                    :label="copiedRecoveryCodes ? 'Copied' : 'Copy'"
+                                    @click="copyRecoveryCodes(props.recoveryCodes.join('\n'))"
+                                />
+                            </div>
+                        </section>
                     </div>
 
-                    <div v-else-if="props.pendingTwoFactor" class="space-y-4 max-w-md">
-                        <p class="text-sm text-muted">Scan this QR code with your authenticator app, then confirm:</p>
-                        <div
-                            class="inline-flex items-center justify-center bg-white p-3 rounded-xl border border-default overflow-hidden"
-                        >
-                            <!-- eslint-disable-next-line vue/no-v-html -->
+                    <form
+                        v-else-if="props.pendingTwoFactor"
+                        id="two-factor-form"
+                        class="space-y-4"
+                        @submit.prevent="confirm2fa"
+                    >
+                        <p class="text-sm text-default">Scan this QR code with your authenticator app, then confirm:</p>
+                        <!-- White in both themes: scanners need the contrast. -->
+                        <div class="inline-flex rounded-lg bg-white p-4 ring ring-default">
+                            <!-- eslint-disable vue/no-v-html -->
                             <div
-                                class="size-44 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                                class="size-44 [&>svg]:block [&>svg]:size-full"
                                 v-html="props.pendingTwoFactor.qrCode"
                             />
+                            <!-- eslint-enable vue/no-v-html -->
                         </div>
-                        <p class="text-xs font-mono text-muted break-all">Secret: {{ props.pendingTwoFactor.key }}</p>
-                        <form class="space-y-4" @submit.prevent="confirm2fa">
-                            <UFormField label="6-digit code" name="code" :error="confirm2faForm.errors.code">
-                                <UPinInput
-                                    v-model="confirm2faDigits"
-                                    type="number"
-                                    :length="6"
-                                    :separator="3"
-                                    otp
-                                    size="lg"
-                                    placeholder="○"
-                                    autofocus
-                                    @complete="confirm2fa"
-                                />
-                            </UFormField>
-                            <div class="flex justify-end">
-                                <UButton
-                                    type="submit"
-                                    color="primary"
-                                    size="md"
-                                    :loading="confirm2faForm.processing"
-                                    :disabled="confirm2faCode.length !== 6"
-                                    label="Confirm & Enable"
-                                />
-                            </div>
-                        </form>
-                    </div>
-
-                    <div v-else class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <p class="text-sm text-muted leading-relaxed">
-                            Protect your household finances with an authenticator app such as Google Authenticator,
-                            1Password, or Authy.
-                        </p>
-                        <div class="flex justify-end shrink-0">
-                            <UButton
-                                color="primary"
-                                variant="soft"
-                                size="md"
-                                icon="i-lucide-shield"
-                                label="Enable Two-Factor Auth"
-                                @click="enable2fa"
+                        <UFormField label="Setup Key" help="Type this into your app if you can't scan the code.">
+                            <CopyField :value="props.pendingTwoFactor.key" label="Setup key" />
+                        </UFormField>
+                        <UFormField label="Authentication Code" name="code" :error="confirm2faForm.errors.code">
+                            <UPinInput
+                                v-model="confirm2faDigits"
+                                type="number"
+                                :length="6"
+                                :separator="3"
+                                otp
+                                placeholder="○"
+                                autofocus
+                                @complete="confirm2fa"
                             />
-                        </div>
-                    </div>
-                </UCard>
+                        </UFormField>
+                    </form>
+
+                    <p v-else class="text-sm text-default">
+                        Protect your household finances with an authenticator app such as Google Authenticator,
+                        1Password, or Authy.
+                    </p>
+
+                    <template #footer>
+                        <UButton
+                            v-if="auth.user?.has_two_factor"
+                            color="error"
+                            variant="soft"
+                            icon="i-lucide-shield-off"
+                            label="Disable Two-Factor Auth"
+                            @click="disable2fa"
+                        />
+                        <UButton
+                            v-else-if="props.pendingTwoFactor"
+                            type="submit"
+                            form="two-factor-form"
+                            :loading="confirm2faForm.processing"
+                            :disabled="confirm2faCode.length !== 6"
+                            label="Confirm"
+                        />
+                        <UButton v-else icon="i-lucide-shield" label="Enable Two-Factor Auth" @click="enable2fa" />
+                    </template>
+                </SectionCard>
             </div>
         </div>
 
-        <!-- New Household Modal -->
-        <UModal v-model:open="newHouseholdOpen" title="Create New Household">
-            <template #body>
-                <form class="space-y-4" @submit.prevent="createHousehold">
-                    <UFormField label="Household Name" name="name">
-                        <UInput
-                            v-model="newHouseholdName"
-                            size="md"
-                            placeholder="e.g. Personal, Vacation Fund"
-                            class="w-full"
-                            required
-                        />
-                    </UFormField>
-                    <UFormField label="Base Currency" name="base_currency">
-                        <USelectMenu
-                            v-model="newHouseholdCurrency"
-                            :items="availableCurrencyOptions"
-                            value-key="value"
-                            size="md"
-                            class="w-full"
-                        >
-                            <template #item-label="{ item }">
-                                <span class="inline-flex items-center gap-2.5 min-w-0">
-                                    <span
-                                        class="font-mono font-semibold text-xs text-highlighted bg-elevated ring-1 ring-inset ring-default rounded px-1.5 py-0.5 w-11 text-center shrink-0"
-                                    >
-                                        {{ item.value }}
-                                    </span>
-                                    <span class="truncate">{{ item.name }}</span>
-                                </span>
-                            </template>
-                        </USelectMenu>
-                    </UFormField>
-                    <div class="flex justify-end gap-2 pt-2">
-                        <UButton
-                            variant="ghost"
-                            color="neutral"
-                            size="md"
-                            label="Cancel"
-                            @click="newHouseholdOpen = false"
-                        />
-                        <UButton type="submit" color="primary" size="md" :loading="newHouseholdSaving" label="Create" />
-                    </div>
-                </form>
-            </template>
-        </UModal>
-
-        <!-- Delete Household Confirmation Modal -->
-        <UModal v-model:open="deleteHouseholdOpen" title="Delete Household">
-            <template #body>
-                <div class="space-y-3 text-sm text-default">
-                    <p>
-                        Are you sure you want to permanently delete
-                        <strong class="text-highlighted">{{ household?.name }}</strong>?
-                    </p>
-                    <p class="text-muted">
-                        This removes all wishlist groups, items, recurring cash flows, savings accounts, exchange rates,
-                        and activity history in this household. This action cannot be undone.
-                    </p>
-                </div>
-            </template>
-            <template #footer>
-                <div class="flex justify-end gap-2 w-full">
-                    <UButton
-                        variant="ghost"
-                        color="neutral"
-                        size="md"
-                        label="Cancel"
-                        @click="deleteHouseholdOpen = false"
-                    />
-                    <UButton
-                        color="error"
-                        size="md"
-                        icon="i-lucide-trash-2"
-                        :loading="deletingHousehold"
-                        label="Delete Household"
-                        @click="confirmDeleteHousehold"
-                    />
-                </div>
-            </template>
-        </UModal>
+        <CreateHouseholdModal v-model:open="newHouseholdOpen" />
 
         <UModal
             v-model:open="resetLinkOpen"
@@ -1352,21 +1017,13 @@ const addableCurrencyOptions = computed(() => {
             :description="`Send this link to ${resetLink?.name ?? ''}. It works once, for 24 hours.`"
         >
             <template #body>
-                <UFieldGroup class="w-full">
-                    <UInput
-                        :model-value="resetLink?.url"
-                        aria-label="Password reset link"
-                        readonly
-                        class="flex-1 font-mono text-sm"
-                    />
-                    <UButton
-                        color="neutral"
-                        variant="outline"
-                        :icon="copiedResetLink ? 'i-lucide-check' : 'i-lucide-copy'"
-                        :label="copiedResetLink ? 'Copied' : 'Copy'"
-                        @click="copyResetLink(resetLink?.url ?? '')"
-                    />
-                </UFieldGroup>
+                <div class="space-y-4">
+                    <HouseholdUser v-if="resetLink" :user-id="resetLink.id" :name="resetLink.name" size="xl" />
+                    <CopyField :value="resetLink?.url ?? ''" label="Password reset link" />
+                </div>
+            </template>
+            <template #footer>
+                <UButton variant="ghost" color="neutral" label="Close" @click="resetLinkOpen = false" />
             </template>
         </UModal>
 
@@ -1379,6 +1036,10 @@ const addableCurrencyOptions = computed(() => {
             :confirm-icon="confirmAction?.confirmIcon ?? 'i-lucide-trash-2'"
             :loading="confirmLoading"
             @confirm="executeConfirmAction"
-        />
+        >
+            <template v-if="confirmAction?.member" #default>
+                <HouseholdUser :user-id="confirmAction.member.id" :name="confirmAction.member.name" size="xl" />
+            </template>
+        </ConfirmModal>
     </AppLayout>
 </template>

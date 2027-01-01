@@ -24,24 +24,19 @@ const emit = defineEmits<{
 </script>
 
 <template>
-    <UModal v-model:open="open" :title="props.title">
-        <template #body>
-            <p class="text-sm text-default leading-relaxed">
-                {{ props.description }}
-            </p>
+    <UModal v-model:open="open" :title="props.title" :description="props.description">
+        <template v-if="$slots.default" #body>
+            <slot />
         </template>
         <template #footer>
-            <div class="flex justify-end gap-2 w-full">
-                <UButton variant="ghost" color="neutral" size="md" label="Cancel" @click="open = false" />
-                <UButton
-                    :color="props.confirmColor"
-                    size="md"
-                    :icon="props.confirmIcon"
-                    :loading="props.loading"
-                    :label="props.confirmLabel"
-                    @click="emit('confirm')"
-                />
-            </div>
+            <UButton variant="ghost" color="neutral" label="Cancel" @click="open = false" />
+            <UButton
+                :color="props.confirmColor"
+                :icon="props.confirmIcon"
+                :loading="props.loading"
+                :label="props.confirmLabel"
+                @click="emit('confirm')"
+            />
         </template>
     </UModal>
 </template>

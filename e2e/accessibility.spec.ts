@@ -34,6 +34,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
                 await expectAccessible(page);
             }
             await page.getByRole('button', { name: 'Expand all' }).click();
+            await page
+                .getByRole('button', { name: /show item details/i })
+                .first()
+                .click();
             await expectAccessible(page);
         });
     });

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import AppLogo from '@/components/AppLogo.vue';
+import AuthLayout from '@/layouts/AuthLayout.vue';
 
 const props = defineProps<{
     status?: number;
@@ -11,10 +10,10 @@ const props = defineProps<{
 const statusCode = computed(() => props.status ?? 404);
 
 const titles: Record<number, string> = {
-    403: 'Access denied',
-    404: 'Page not found',
-    500: 'Server error',
-    503: 'Service unavailable',
+    403: 'Access Denied',
+    404: 'Page Not Found',
+    500: 'Server Error',
+    503: 'Service Unavailable',
 };
 
 const descriptions: Record<number, string> = {
@@ -31,26 +30,10 @@ const pageDescription = computed(
 </script>
 
 <template>
-    <UApp>
-        <Head :title="pageTitle" />
-        <main class="min-h-screen flex items-center justify-center p-6 bg-elevated/40">
-            <UCard class="max-w-md w-full text-center">
-                <div class="flex justify-center mb-4">
-                    <AppLogo size="lg" />
-                </div>
-                <UBadge size="md" color="primary" variant="subtle" class="tabular-nums font-semibold">
-                    {{ statusCode }}
-                </UBadge>
-                <h1 class="mt-3 text-2xl font-semibold text-highlighted tracking-tight">
-                    {{ pageTitle }}
-                </h1>
-                <p class="mt-2 text-sm sm:text-base text-muted leading-relaxed">
-                    {{ pageDescription }}
-                </p>
-                <div class="mt-6">
-                    <UButton to="/" size="md" color="primary" icon="i-lucide-home" label="Back to Wishflow" />
-                </div>
-            </UCard>
-        </main>
-    </UApp>
+    <AuthLayout :title="pageTitle" :subtitle="pageDescription">
+        <UButton to="/" block icon="i-lucide-home" label="Back to Wishflow" />
+        <template #footer>
+            <span class="tabular-nums">Error {{ statusCode }}</span>
+        </template>
+    </AuthLayout>
 </template>

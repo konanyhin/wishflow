@@ -17,13 +17,13 @@ test.describe('Settings — Household & Account', () => {
         await page.getByRole('button', { name: 'What is Base currency?', exact: true }).click();
         await expect(page.getByText('Base Currency')).toBeVisible();
 
-        // Owner sees Pin or override a rate form
-        await expect(page.getByText('Pin or override a rate')).toBeVisible();
+        // Owner sees Pin or Override a Rate form
+        await expect(page.getByText('Pin or Override a Rate')).toBeVisible();
 
         // Switch to Maya's Studio where Alex is a Member (not Owner)
         await switchHousehold(page, "Maya's Studio");
         await page.goto('/settings');
-        await expect(page.getByText('Pin or override a rate')).toHaveCount(0);
+        await expect(page.getByText('Pin or Override a Rate')).toHaveCount(0);
 
         // Switch back to Home Sweet Home
         await switchHousehold(page, 'Home Sweet Home');

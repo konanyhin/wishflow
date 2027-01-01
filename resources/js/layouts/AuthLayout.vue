@@ -4,33 +4,33 @@ import AppLogo from '@/components/AppLogo.vue';
 
 const props = defineProps<{
     title: string;
-    subtitle?: string;
+    subtitle: string;
 }>();
 </script>
 
+<!-- One centered card: sign-in, registration, recovery, and error pages. -->
 <template>
-    <UApp>
-        <Head :title="props.title" />
-        <main class="min-h-screen flex items-center justify-center p-4 bg-elevated/40">
-            <div class="w-full max-w-md space-y-6">
-                <div class="text-center space-y-2">
-                    <div class="flex justify-center">
-                        <Link
-                            href="/"
-                            aria-label="Back to Wishflow home"
-                            class="inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                            <AppLogo size="lg" />
-                        </Link>
-                    </div>
-                    <h1 class="text-2xl font-semibold tracking-tight">{{ props.title }}</h1>
-                    <p v-if="props.subtitle" class="text-sm text-muted">{{ props.subtitle }}</p>
-                </div>
-
-                <UCard>
-                    <slot />
-                </UCard>
+    <Head :title="props.title" />
+    <main class="flex min-h-svh items-center justify-center bg-elevated/40 p-4">
+        <div class="w-full max-w-md space-y-6">
+            <div class="text-center">
+                <Link
+                    href="/"
+                    aria-label="Back to Wishflow home"
+                    class="inline-flex rounded-lg outline-primary/25 focus-visible:outline-3"
+                >
+                    <AppLogo size="lg" />
+                </Link>
+                <h1 class="mt-4 text-2xl font-semibold tracking-tight text-highlighted">{{ props.title }}</h1>
+                <p class="mt-1 text-sm text-pretty text-muted wrap-anywhere">{{ props.subtitle }}</p>
             </div>
-        </main>
-    </UApp>
+
+            <UCard :ui="{ body: 'space-y-4', footer: 'justify-center gap-1 text-sm text-muted' }">
+                <slot />
+                <template v-if="$slots.footer" #footer>
+                    <slot name="footer" />
+                </template>
+            </UCard>
+        </div>
+    </main>
 </template>

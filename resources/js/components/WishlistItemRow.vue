@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import type { ContextMenuItem, DropdownMenuItem } from '@nuxt/ui';
 import { computed, ref } from 'vue';
-import { formatMinor } from '@/lib/money';
-import type { WishlistItem } from '@/types';
+import HouseholdUser from '@/components/HouseholdUser.vue';
+import ItemFact from '@/components/ItemFact.vue';
+import RequiredItemBadge from '@/components/RequiredItemBadge.vue';
+import { formatMinor, wrappable } from '@/lib/money';
+import { disclosureButton } from '@/lib/ui';
+import type { WishlistGroup, WishlistItem } from '@/types';
 
 const props = defineProps<{
     item: WishlistItem;
+    requiredItems: { item: WishlistItem; group?: WishlistGroup }[];
+    highlighted?: boolean;
     baseCurrency: string;
 }>();
 
@@ -15,20 +21,34 @@ const emit = defineEmits<{
     reorder: [item: WishlistItem, direction: 'up' | 'down'];
     edit: [item: WishlistItem];
     delete: [item: WishlistItem];
+    locate: [item: WishlistItem];
 }>();
 
 const detailsOpen = ref(false);
 
-const allDeps = computed(() => props.item.required_items ?? []);
-const unpurchasedDeps = computed(() => allDeps.value.filter((req) => req.status !== 'purchased'));
+const unpurchasedDeps = computed(() => props.requiredItems.filter(({ item }) => item.status !== 'purchased'));
 
 const depsTooltip = computed(() =>
     unpurchasedDeps.value.length > 0
-        ? `Requires ${unpurchasedDeps.value.length}: ${unpurchasedDeps.value.map((r) => r.name).join(', ')}`
+        ? `Requires ${unpurchasedDeps.value.length}: ${unpurchasedDeps.value.map(({ item }) => item.name).join(', ')}`
         : '',
 );
 
-const showUnitBreakdown = computed(() => props.item.quantity > 1 || props.item.currency !== props.baseCurrency);
+const isPurchased = computed(() => props.item.status === 'purchased');
+
+const hasBadges = computed(
+    () =>
+        props.item.quantity > 1 ||
+        props.item.is_public ||
+        unpurchasedDeps.value.length > 0 ||
+        Boolean(props.item.assigned_to_name || props.item.notes),
+);
+
+const unitPrice = computed(
+    () =>
+        (props.item.quantity > 1 ? `${props.item.quantity} × ` : '') +
+        formatMinor(props.item.unit_price_minor, props.item.currency),
+);
 
 const menuItems = computed<DropdownMenuItem[][]>(() => [
     [
@@ -40,8 +60,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
             },
         },
         {
-            label: props.item.status === 'purchased' ? 'Mark as planned' : 'Mark as purchased',
-            icon: props.item.status === 'purchased' ? 'i-lucide-undo-2' : 'i-lucide-check',
+            label: isPurchased.value ? 'Mark as planned' : 'Mark as purchased',
+            icon: isPurchased.value ? 'i-lucide-undo-2' : 'i-lucide-check',
             onSelect: () => emit('togglePurchased', props.item),
         },
         {
@@ -86,240 +106,167 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
 
 <template>
     <UContextMenu :items="contextItems">
-        <div class="py-3.5 first:pt-0 last:pb-0">
-            <!-- Uniform-height Primary Row -->
-            <div class="flex items-center gap-3 sm:gap-3.5 min-h-[3.25rem]">
-                <!-- Purchased Toggle -->
+        <div :id="`item-${props.item.id}`" class="py-4 first:pt-0 last:pb-0">
+            <div class="flex items-center gap-2 sm:gap-3">
                 <UButton
                     size="sm"
-                    :color="props.item.status === 'purchased' ? 'success' : 'neutral'"
-                    :variant="props.item.status === 'purchased' ? 'solid' : 'outline'"
-                    :icon="props.item.status === 'purchased' ? 'i-lucide-check' : 'i-lucide-circle'"
+                    :color="isPurchased ? 'success' : 'neutral'"
+                    :variant="isPurchased ? 'solid' : 'outline'"
+                    icon="i-lucide-check"
                     :aria-label="`Toggle purchased: ${props.item.name}`"
-                    :aria-pressed="props.item.status === 'purchased'"
+                    :aria-pressed="isPurchased"
                     class="shrink-0"
+                    :ui="{ leadingIcon: isPurchased ? '' : 'text-dimmed' }"
                     @click="emit('togglePurchased', props.item)"
                 />
 
-                <!-- Consistent Thumbnail Slot (size-11 mobile, size-12 desktop) -->
-                <button
-                    type="button"
-                    class="size-11 sm:size-12 rounded-lg overflow-hidden border border-default bg-elevated/60 flex items-center justify-center shrink-0 hover:border-accented transition-colors"
-                    aria-label="Toggle item details"
-                    @click="detailsOpen = !detailsOpen"
-                >
-                    <img
-                        v-if="props.item.image_url"
-                        :src="props.item.image_url"
-                        alt=""
-                        loading="lazy"
-                        class="w-full h-full object-cover"
-                    />
-                    <UIcon v-else name="i-lucide-package" class="size-5 text-dimmed" />
-                </button>
+                <UAvatar
+                    :src="props.item.image_url ?? undefined"
+                    icon="i-lucide-package"
+                    alt=""
+                    loading="lazy"
+                    size="3xl"
+                    class="rounded-lg ring ring-default max-sm:hidden"
+                />
 
-                <!-- Right-of-thumbnail 2-line block: Line 1 has title + actions; Line 2 spans full width -->
                 <div class="min-w-0 flex-1 space-y-1">
-                    <!-- Line 1: Title + Desktop Price + Actions -->
-                    <div class="h-6 flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-baseline gap-x-3">
                         <button
                             type="button"
-                            class="min-w-0 flex-1 text-left font-medium text-base leading-6 truncate hover:text-primary transition-colors"
-                            :class="props.item.status === 'purchased' ? 'line-through text-muted' : 'text-highlighted'"
+                            class="min-w-0 flex-1 basis-40 rounded-sm text-left text-base font-medium transition-colors hover:text-primary"
+                            :class="[
+                                isPurchased && 'line-through',
+                                props.highlighted ? 'text-primary' : isPurchased ? 'text-muted' : 'text-highlighted',
+                                detailsOpen ? 'wrap-anywhere' : 'truncate',
+                            ]"
+                            data-item-name
                             :title="props.item.name"
+                            :aria-expanded="detailsOpen"
                             @click="detailsOpen = !detailsOpen"
                         >
                             {{ props.item.name }}
                         </button>
+                        <span class="text-base font-semibold text-highlighted tabular-nums">
+                            {{ wrappable(formatMinor(props.item.total_base_minor, props.baseCurrency)) }}
+                        </span>
+                    </div>
 
-                        <div class="flex items-center gap-0.5 sm:gap-1 shrink-0">
-                            <span
-                                class="hidden sm:inline-block text-base font-semibold text-highlighted tabular-nums mr-1.5"
-                            >
-                                {{ formatMinor(props.item.total_base_minor, props.baseCurrency) }}
-                            </span>
-
-                            <UTooltip :text="detailsOpen ? 'Hide details' : 'Show details'">
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-chevron-down"
-                                    :aria-label="detailsOpen ? 'Hide item details' : 'Show item details'"
-                                    :aria-expanded="detailsOpen"
-                                    :ui="{
-                                        leadingIcon: [
-                                            'transition-transform duration-150',
-                                            detailsOpen ? 'rotate-180' : '',
-                                        ],
-                                    }"
-                                    @click="detailsOpen = !detailsOpen"
-                                />
-                            </UTooltip>
-
-                            <UDropdownMenu :items="menuItems">
-                                <UButton
-                                    size="xs"
-                                    variant="ghost"
-                                    color="neutral"
-                                    icon="i-lucide-ellipsis-vertical"
-                                    :aria-label="`Item actions for ${props.item.name}`"
-                                />
-                            </UDropdownMenu>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <UBadge v-if="props.item.is_public" color="info" icon="i-lucide-globe" label="Public" />
+                        <UTooltip v-if="unpurchasedDeps.length > 0" :text="depsTooltip">
+                            <UBadge
+                                as="button"
+                                type="button"
+                                color="warning"
+                                icon="i-lucide-link-2"
+                                :label="`Requires ${unpurchasedDeps.length}`"
+                                @click="detailsOpen = true"
+                            />
+                        </UTooltip>
+                        <ItemFact v-if="props.item.quantity > 1" :label="unitPrice" class="shrink-0" />
+                        <ItemFact
+                            v-if="props.item.notes"
+                            icon="i-lucide-sticky-note"
+                            :label="props.item.notes"
+                            class="max-w-56 max-sm:hidden"
+                        />
+                        <HouseholdUser
+                            v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                            :user-id="props.item.assigned_to_id"
+                            :name="props.item.assigned_to_name"
+                            compact
+                            class="max-w-44"
+                        />
+                        <div v-if="!hasBadges" class="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+                            <span class="shrink-0">Added by</span>
+                            <HouseholdUser :user-id="props.item.added_by_id" :name="props.item.added_by_name" compact />
                         </div>
                     </div>
+                </div>
 
-                    <!-- Line 2: Full-width unobstructed strip for mobile price + high-contrast compact icon indicators -->
-                    <div class="h-6 flex items-center gap-1 sm:gap-2 overflow-hidden">
-                        <!-- Mobile Price -->
-                        <span class="sm:hidden text-sm font-semibold text-highlighted tabular-nums shrink-0 mr-0.5">
-                            {{ formatMinor(props.item.total_base_minor, props.baseCurrency) }}
-                        </span>
-
-                        <!-- Quantity pill -->
-                        <span
-                            v-if="props.item.quantity > 1"
-                            class="inline-flex items-center rounded bg-elevated text-default px-1 sm:px-1.5 py-0.5 text-xs font-medium tabular-nums shrink-0"
-                        >
-                            ×{{ props.item.quantity }}
-                        </span>
-
-                        <!-- Public indicator: compact icon-only on mobile/sm, labeled on md+ -->
-                        <UTooltip v-if="props.item.is_public" text="Visible on your public gift wishlist">
-                            <span
-                                class="inline-flex items-center gap-1 rounded bg-primary/12 text-emerald-700 dark:text-emerald-300 p-1 md:px-1.5 md:py-0.5 text-xs font-medium shrink-0"
-                            >
-                                <UIcon name="i-lucide-globe" class="size-3.5" />
-                                <span class="sr-only md:not-sr-only">Public</span>
-                            </span>
-                        </UTooltip>
-
-                        <!-- Prerequisites indicator: compact high-contrast amber icon on mobile/sm, labeled on md+ -->
-                        <UTooltip v-if="unpurchasedDeps.length > 0" :text="depsTooltip">
-                            <button
-                                type="button"
-                                class="inline-flex items-center gap-1 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 p-1 md:px-1.5 md:py-0.5 text-xs font-medium shrink-0 hover:bg-amber-500/25 transition-colors"
-                                :aria-label="depsTooltip"
-                                @click="detailsOpen = true"
-                            >
-                                <UIcon name="i-lucide-link-2" class="size-3.5" />
-                                <span class="hidden md:inline">Requires {{ unpurchasedDeps.length }}</span>
-                            </button>
-                        </UTooltip>
-
-                        <!-- Notes indicator: compact icon on mobile/sm, truncated preview on lg+ -->
-                        <UTooltip v-if="props.item.notes" :text="props.item.notes">
-                            <button
-                                type="button"
-                                class="inline-flex items-center gap-1 rounded bg-elevated text-muted p-1 lg:px-1.5 lg:py-0.5 text-xs font-medium shrink-0 hover:text-highlighted transition-colors"
-                                :aria-label="`Show item notes: ${props.item.notes}`"
-                                @click="detailsOpen = !detailsOpen"
-                            >
-                                <UIcon name="i-lucide-file-text" class="size-3.5" />
-                                <span class="hidden lg:inline max-w-44 truncate">{{ props.item.notes }}</span>
-                            </button>
-                        </UTooltip>
-
-                        <!-- Assigned member indicator -->
-                        <UTooltip v-if="props.item.assigned_to_name" :text="`For ${props.item.assigned_to_name}`">
-                            <span
-                                class="inline-flex items-center gap-1 rounded bg-elevated text-muted p-1 md:px-1.5 md:py-0.5 text-xs font-medium shrink-0"
-                            >
-                                <UIcon name="i-lucide-user" class="size-3.5" />
-                                <span class="sr-only md:not-sr-only">{{ props.item.assigned_to_name }}</span>
-                            </span>
-                        </UTooltip>
-
-                        <!-- Subtle desktop fallback when no badges are active -->
-                        <span
-                            v-if="
-                                !props.item.is_public &&
-                                unpurchasedDeps.length === 0 &&
-                                !props.item.notes &&
-                                !props.item.assigned_to_name &&
-                                props.item.quantity === 1
-                            "
-                            class="hidden sm:inline text-sm text-muted truncate"
-                        >
-                            Added by {{ props.item.added_by_name }}
-                        </span>
-                    </div>
+                <div class="-me-1.5 flex shrink-0 items-center">
+                    <UTooltip :text="detailsOpen ? 'Hide details' : 'Show details'">
+                        <UButton
+                            v-bind="disclosureButton"
+                            size="sm"
+                            variant="ghost"
+                            color="neutral"
+                            icon="i-lucide-chevron-down"
+                            :aria-label="detailsOpen ? 'Hide item details' : 'Show item details'"
+                            :aria-expanded="detailsOpen"
+                            @click="detailsOpen = !detailsOpen"
+                        />
+                    </UTooltip>
+                    <UDropdownMenu :items="menuItems">
+                        <UButton
+                            size="sm"
+                            variant="ghost"
+                            color="neutral"
+                            icon="i-lucide-ellipsis-vertical"
+                            :aria-label="`Item actions for ${props.item.name}`"
+                        />
+                    </UDropdownMenu>
                 </div>
             </div>
 
-            <!-- Collapsible Details Section -->
             <UCollapsible v-model:open="detailsOpen">
                 <template #content>
-                    <div
-                        class="mt-3 sm:ml-[5.5rem] rounded-xl border border-default bg-elevated/50 p-3.5 sm:p-4 space-y-3 text-sm"
-                    >
-                        <div class="flex items-start justify-between gap-3">
-                            <p class="font-semibold text-highlighted leading-snug">
-                                {{ props.item.name }}
-                            </p>
-                            <UBadge
-                                size="sm"
-                                :color="props.item.status === 'purchased' ? 'success' : 'neutral'"
-                                variant="subtle"
-                                class="shrink-0"
-                            >
-                                {{ props.item.status === 'purchased' ? 'Purchased' : 'Planned' }}
-                            </UBadge>
-                        </div>
+                    <!-- Lines up with the item's name. Padding, not margin, so that the height animation includes it. -->
+                    <div class="space-y-4 ps-9 pt-4 text-sm sm:ps-25">
+                        <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                            <div class="min-w-0">
+                                <dt class="text-muted">Unit Price</dt>
+                                <dd class="mt-1 font-medium text-highlighted tabular-nums wrap-anywhere">
+                                    {{ wrappable(unitPrice) }}
+                                </dd>
+                            </div>
+                            <div class="min-w-0">
+                                <dt class="text-muted">Visibility</dt>
+                                <dd class="mt-1 font-medium text-highlighted">
+                                    {{ props.item.is_public ? 'Public wishlist' : 'Household only' }}
+                                </dd>
+                            </div>
+                            <div class="min-w-0 max-sm:col-span-2">
+                                <dt class="text-muted">For</dt>
+                                <dd class="mt-1 font-medium text-highlighted">
+                                    <HouseholdUser
+                                        v-if="props.item.assigned_to_id && props.item.assigned_to_name"
+                                        :user-id="props.item.assigned_to_id"
+                                        :name="props.item.assigned_to_name"
+                                    />
+                                    <template v-else>Anyone</template>
+                                </dd>
+                            </div>
+                            <div class="min-w-0 max-sm:col-span-2">
+                                <dt class="text-muted">Added By</dt>
+                                <dd class="mt-1">
+                                    <HouseholdUser :user-id="props.item.added_by_id" :name="props.item.added_by_name" />
+                                </dd>
+                            </div>
+                        </dl>
 
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted">
-                            <span v-if="showUnitBreakdown" class="tabular-nums">
-                                <strong class="font-medium text-default">Unit price:</strong>
-                                {{ formatMinor(props.item.unit_price_minor, props.item.currency) }} ×
-                                {{ props.item.quantity }}
-                                <template v-if="props.item.currency !== props.baseCurrency">
-                                    ({{ formatMinor(props.item.total_base_minor, props.baseCurrency) }})
-                                </template>
-                            </span>
-                            <span>
-                                <strong class="font-medium text-default">Added by:</strong>
-                                {{ props.item.added_by_name }}
-                            </span>
-                            <span v-if="props.item.assigned_to_name">
-                                <strong class="font-medium text-default">For:</strong>
-                                {{ props.item.assigned_to_name }}
-                            </span>
-                            <span>
-                                <strong class="font-medium text-default">Visibility:</strong>
-                                {{ props.item.is_public ? 'Public gift wishlist' : 'Private household only' }}
-                            </span>
-                        </div>
-
-                        <div v-if="props.item.notes" class="rounded-lg bg-default/70 border border-default px-3 py-2">
-                            <p class="text-xs font-medium text-muted mb-0.5">Notes</p>
-                            <p class="text-sm text-default whitespace-pre-line leading-relaxed">
+                        <div v-if="props.item.notes">
+                            <p class="text-muted">Notes</p>
+                            <p class="mt-1 whitespace-pre-line text-default wrap-anywhere">
                                 {{ props.item.notes }}
                             </p>
                         </div>
 
-                        <div v-if="allDeps.length > 0" class="space-y-1.5">
-                            <p class="text-xs font-medium text-muted">Required items</p>
-                            <div class="flex flex-wrap gap-1.5">
-                                <span
-                                    v-for="req in allDeps"
-                                    :key="req.id"
-                                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium"
-                                    :class="
-                                        req.status === 'purchased'
-                                            ? 'bg-success/12 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                                    "
-                                >
-                                    <UIcon
-                                        :name="req.status === 'purchased' ? 'i-lucide-check' : 'i-lucide-link-2'"
-                                        class="size-3.5 shrink-0"
-                                    />
-                                    <span>{{ req.name }}</span>
-                                </span>
+                        <div v-if="props.requiredItems.length > 0">
+                            <p class="text-muted">Required Items</p>
+                            <div class="mt-1 flex flex-wrap gap-2">
+                                <RequiredItemBadge
+                                    v-for="required in props.requiredItems"
+                                    :key="required.item.id"
+                                    :item="required.item"
+                                    :group="required.group"
+                                    :base-currency="props.baseCurrency"
+                                    @locate="emit('locate', $event)"
+                                />
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <div class="flex flex-wrap items-center gap-2">
                             <UButton
                                 v-if="props.item.url"
                                 :href="props.item.url"
@@ -327,9 +274,8 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 rel="noopener noreferrer"
                                 size="sm"
                                 variant="soft"
-                                color="primary"
                                 trailing-icon="i-lucide-external-link"
-                                label="Open Store"
+                                label="View in Store"
                             />
                             <UButton
                                 size="sm"
@@ -341,9 +287,9 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             />
                             <UButton
                                 size="sm"
-                                variant="ghost"
-                                :color="props.item.is_public ? 'primary' : 'neutral'"
-                                icon="i-lucide-globe"
+                                variant="outline"
+                                color="neutral"
+                                :icon="props.item.is_public ? 'i-lucide-lock' : 'i-lucide-globe'"
                                 :label="props.item.is_public ? 'Make Private' : 'Make Public'"
                                 @click="emit('togglePublic', props.item)"
                             />
