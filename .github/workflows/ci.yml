@@ -175,7 +175,7 @@ jobs:
         name: Docker
         runs-on: ubuntu-latest
         env:
-            APP_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
             POSTGRES_PASSWORD: password
         steps:
             - uses: actions/checkout@v7
