@@ -10,6 +10,14 @@
 @source not '../../target';
 
 @theme {
+    --animate-caret: caret 1s step-end infinite;
+
+    @keyframes caret {
+        50% {
+            opacity: 0;
+        }
+    }
+
     --font-sans:
         'Inter Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';

@@ -52,8 +52,16 @@ function keepCaretAtEnd(event: Event) {
                         !props.invalid && 'group-focus-within:ring-primary',
                     ],
                 ]"
-                >{{ code[index - 1] ?? '○' }}</span
             >
+                <template v-if="code[index - 1]">{{ code[index - 1] }}</template>
+                <template v-else>
+                    <span :class="index - 1 === activeIndex && 'group-focus-within:hidden'">○</span>
+                    <span
+                        v-if="index - 1 === activeIndex"
+                        class="hidden h-5 w-px animate-caret bg-inverted group-focus-within:block"
+                    />
+                </template>
+            </span>
             <span v-if="index === LENGTH / 2" aria-hidden="true" class="text-dimmed">•</span>
         </template>
 
