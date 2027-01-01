@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
+import CodeInput from '@/components/CodeInput.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import CopyField from '@/components/CopyField.vue';
 import HouseholdUser from '@/components/HouseholdUser.vue';
@@ -414,16 +415,10 @@ function refreshLiveRates() {
 }
 
 // Account: Two-Factor Auth
-const confirm2faDigits = ref<(number | undefined)[]>([]);
-const confirm2faCode = computed(() =>
-    confirm2faDigits.value
-        .filter((d): d is number => d !== undefined && d !== null)
-        .map(String)
-        .join(''),
-);
+const confirm2faCode = ref('');
 const confirm2faForm = useForm({ code: '' });
 function enable2fa() {
-    confirm2faDigits.value = [];
+    confirm2faCode.value = '';
     router.post('/settings/two-factor', {}, { preserveScroll: true });
 }
 function confirm2fa() {
@@ -434,10 +429,10 @@ function confirm2fa() {
         onSuccess: () => {
             confirm2faForm.clearErrors();
             confirm2faForm.code = '';
-            confirm2faDigits.value = [];
+            confirm2faCode.value = '';
         },
         onError: () => {
-            confirm2faDigits.value = [];
+            confirm2faCode.value = '';
         },
     });
 }
@@ -968,14 +963,9 @@ const currencyFields = [
                             <CopyField :value="props.pendingTwoFactor.key" label="Setup key" />
                         </UFormField>
                         <UFormField label="Authentication Code" name="code" :error="confirm2faForm.errors.code">
-                            <UPinInput
-                                v-model="confirm2faDigits"
-                                type="number"
-                                :length="6"
-                                :separator="3"
-                                otp
-                                placeholder="○"
-                                autofocus
+                            <CodeInput
+                                v-model="confirm2faCode"
+                                :invalid="!!confirm2faForm.errors.code"
                                 @complete="confirm2fa"
                             />
                         </UFormField>

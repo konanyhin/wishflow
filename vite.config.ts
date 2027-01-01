@@ -177,10 +177,6 @@ export default defineConfig(({ isSsrBuild }) => ({
                 user: {
                     slots: { wrapper: 'min-w-0', name: 'truncate', description: 'truncate font-normal' },
                 },
-                pinInput: {
-                    slots: { base: 'rounded-lg' },
-                    variants: { size: { md: { base: 'size-9' } } },
-                },
                 badge: {
                     compoundVariants: [{ color: 'warning', variant: 'subtle', class: amberTint }],
                     defaultVariants: {

@@ -29,9 +29,7 @@ test.describe('Settings — Household & Account', () => {
         await switchHousehold(page, 'Home Sweet Home');
     });
 
-    test('Account settings tab shows Profile, Public Gift Wishlist, Password, and 2FA setup with UPinInput', async ({
-        page,
-    }) => {
+    test('Account settings tab shows Profile, Public Gift Wishlist, Password, and 2FA setup', async ({ page }) => {
         await loginAsDemo(page);
         await page.goto('/settings');
 
@@ -41,9 +39,9 @@ test.describe('Settings — Household & Account', () => {
         await expect(page.getByText('Change Password')).toBeVisible();
         await expect(page.getByText('Two-Factor Authentication (TOTP)')).toBeVisible();
 
-        // Initiate 2FA setup and verify QR code + 6-digit PIN inputs render
+        // Initiate 2FA setup and verify QR code + code field render
         await page.getByRole('button', { name: 'Enable Two-Factor Auth' }).click();
         await expect(page.getByText('Scan this QR code with your authenticator app')).toBeVisible();
-        await expect(page.locator('input[autocomplete="one-time-code"]')).toHaveCount(6);
+        await expect(page.getByLabel('Authentication Code')).toHaveAttribute('autocomplete', 'one-time-code');
     });
 });
