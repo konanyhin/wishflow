@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use laravel::auth::{Authenticated, TwoFactor};
+use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -12,7 +14,9 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, HouseholdRole, User};
-use crate::services::finance::{get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates};
+use crate::services::finance::{
+    build_rate_map, convert_minor, get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates,
+};
 use crate::services::household::{
     SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
 };
@@ -72,49 +76,122 @@ pub async fn update_household(
     session: Session,
     Valid(form): Valid<UpdateHouseholdForm>,
 ) -> laravel::Result<Redirect> {
-    let mut household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&session, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     let base = form.base_currency.trim().to_ascii_uppercase();
     let display = form.display_currency.trim().to_ascii_uppercase();
     let secondary = form.secondary_currency.trim().to_ascii_uppercase();
+    let usd_rates = get_cached_usd_rates().await;
 
-    update!(household {
-        name: form.name.trim(),
-        base_currency: base.clone(),
-        display_currency: display.clone(),
-        secondary_currency: secondary.clone(),
+    let debt_change = db::transaction(async |_| {
+        let mut household = Household::query()
+            .filter(Household::id.eq(household.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
+        let old_base = household.base_currency.clone();
+        let old_debt_minor = household.debt_minor;
+
+        if !ensure_rate(household.id, &old_base, &base, &usd_rates).await? {
+            invalid!(base_currency => format!("There is no exchange rate from {old_base} to {base}. Add one first."));
+        }
+        for quote in [&display, &secondary] {
+            ensure_rate(household.id, quote, &base, &usd_rates).await?;
+        }
+
+        let rates = ExchangeRate::query()
+            .filter(ExchangeRate::household_id.eq(household.id))
+            .get()
+            .await?;
+        let debt_minor = convert_minor(old_debt_minor, &old_base, &base, &build_rate_map(&rates));
+
+        update!(household {
+            name: form.name.trim(),
+            base_currency: base.clone(),
+            display_currency: display.clone(),
+            secondary_currency: secondary.clone(),
+            debt_minor,
+        })
+        .await?;
+
+        Ok((old_base != base && old_debt_minor != 0).then(|| {
+            format!(
+                "{:.2} {old_base} to {:.2} {base}",
+                old_debt_minor as f64 / 100.0,
+                debt_minor as f64 / 100.0
+            )
+        }))
     })
     .await?;
 
-    let usd_rates = get_cached_usd_rates().await;
-    for quote in [&display, &secondary] {
-        if quote == &base {
-            continue;
-        }
-        let exists = ExchangeRate::query()
-            .filter(
-                ExchangeRate::household_id.eq(household.id)
-                    & ((ExchangeRate::base_currency.eq(quote) & ExchangeRate::quote_currency.eq(&base))
-                        | (ExchangeRate::base_currency.eq(&base) & ExchangeRate::quote_currency.eq(quote))),
-            )
-            .exists()
-            .await?;
-        if !exists && let Some(rate) = lookup_pair_rate(quote, &base, &usd_rates) {
-            let _ = create!(ExchangeRate {
-                household_id: household.id,
-                base_currency: quote.clone(),
-                quote_currency: base.clone(),
-                rate,
-                is_manual: false,
-                fetched_at: laravel::now(),
-            })
-            .await;
-        }
+    if let Some(change) = &debt_change {
+        record_activity(
+            household.id,
+            user.id,
+            "household.debt_updated",
+            format!("Converted credit/debt from {change}"),
+        )
+        .await;
     }
 
-    inertia::flash("toast", json!({ "color": "success", "title": "Household updated" }))?;
+    inertia::flash(
+        "toast",
+        json!({
+            "color": "success",
+            "title": "Household updated",
+            "description": debt_change.map(|change| format!("Debt converted from {change}")),
+        }),
+    )?;
     Ok(Redirect::back())
+}
+
+/// Saves the pair in the direction with the larger number, since rates keep only six decimals.
+/// Returns whether the household has a rate for the pair.
+async fn ensure_rate(
+    household_id: Uuid,
+    from: &str,
+    to: &str,
+    usd_rates: &HashMap<String, Decimal>,
+) -> laravel::Result<bool> {
+    if from == to {
+        return Ok(true);
+    }
+
+    let exists = ExchangeRate::query()
+        .filter(
+            ExchangeRate::household_id.eq(household_id)
+                & ((ExchangeRate::base_currency.eq(from) & ExchangeRate::quote_currency.eq(to))
+                    | (ExchangeRate::base_currency.eq(to) & ExchangeRate::quote_currency.eq(from))),
+        )
+        .exists()
+        .await?;
+    if exists {
+        return Ok(true);
+    }
+
+    let (Some(direct), Some(inverse)) = (
+        lookup_pair_rate(from, to, usd_rates),
+        lookup_pair_rate(to, from, usd_rates),
+    ) else {
+        return Ok(false);
+    };
+    let (base, quote, rate) = if direct >= inverse {
+        (from, to, direct)
+    } else {
+        (to, from, inverse)
+    };
+    create!(ExchangeRate {
+        household_id,
+        base_currency: base,
+        quote_currency: quote,
+        rate,
+        is_manual: false,
+        fetched_at: laravel::now(),
+    })
+    .await?;
+
+    Ok(true)
 }
 
 pub async fn regenerate_invite(
