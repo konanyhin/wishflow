@@ -131,12 +131,33 @@ pub async fn resolve_current_household(session: &Session, user: &User) -> larave
         return Ok(found.clone());
     }
 
-    if let Some(first) = households.into_iter().next() {
-        session.put(SESSION_HOUSEHOLD_KEY, first.id.to_string());
-        return Ok(first);
-    }
+    let household = first_or_new_household(user, "PLN").await?;
+    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
+    Ok(household)
+}
 
-    let created = create_household_with_defaults(user, "My Household", "PLN").await?;
-    session.put(SESSION_HOUSEHOLD_KEY, created.id.to_string());
-    Ok(created)
+/// The user's oldest household, or a new empty one in `base_currency` if they have none.
+pub async fn first_or_new_household(user: &User, base_currency: &str) -> laravel::Result<Household> {
+    match user_households(user).await?.into_iter().next() {
+        Some(household) => Ok(household),
+        None => create_household_with_defaults(user, "My Household", base_currency).await,
+    }
+}
+
+/// Locks the household so that two changes to its members cannot run at once and leave it without an owner.
+/// Call it inside a transaction.
+pub async fn lock_household(household_id: Uuid) -> laravel::Result<Household> {
+    Household::query()
+        .filter(Household::id.eq(household_id))
+        .lock_for_update()
+        .first_or_fail()
+        .await
+}
+
+pub async fn find_membership(household_id: Uuid, user_id: u64) -> laravel::Result<Option<HouseholdMember>> {
+    HouseholdMember::query()
+        .filter(HouseholdMember::household_id.eq(household_id) & HouseholdMember::user_id.eq(user_id))
+        .with(HouseholdMember::user)
+        .first()
+        .await
 }

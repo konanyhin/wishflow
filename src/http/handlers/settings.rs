@@ -18,7 +18,8 @@ use crate::services::finance::{
     build_rate_map, convert_minor, get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates,
 };
 use crate::services::household::{
-    SESSION_HOUSEHOLD_KEY, create_household_with_defaults, generate_invite_code, resolve_current_household,
+    SESSION_HOUSEHOLD_KEY, create_household_with_defaults, find_membership, first_or_new_household,
+    generate_invite_code, lock_household, resolve_current_household,
 };
 use crate::services::password_reset::create_reset_link;
 
@@ -316,16 +317,130 @@ pub async fn remove_member(
         return Ok(Redirect::back());
     }
 
-    if let Some(membership) = HouseholdMember::query()
-        .filter(HouseholdMember::household_id.eq(household.id) & HouseholdMember::user_id.eq(member_user_id))
-        .first()
-        .await?
-    {
+    let removed = db::transaction(async |_| {
+        let household = lock_household(household.id).await?;
+        user.authorize(HouseholdPolicy::manage, &household).await?;
+        let Some(membership) = find_membership(household.id, member_user_id).await? else {
+            return Ok(None);
+        };
+        let member = membership.user.clone();
         membership.delete().await?;
+        Ok(Some(member))
+    })
+    .await?;
+
+    if let Some(member) = removed {
+        first_or_new_household(&member, &household.base_currency).await?;
         record_activity(household.id, user.id, "member.removed", "Removed a household member").await;
         inertia::flash("toast", json!({ "color": "neutral", "title": "Member removed" }))?;
     }
 
+    Ok(Redirect::back())
+}
+
+pub async fn leave_household(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    Params(household_id): Params<Uuid>,
+) -> laravel::Result<Redirect> {
+    let household = Household::find_or_fail(household_id).await?;
+    user.authorize(HouseholdPolicy::view, &household).await?;
+
+    let has_left = db::transaction(async |_| {
+        lock_household(household.id).await?;
+        match find_membership(household.id, user.id).await? {
+            Some(membership) if membership.role == HouseholdRole::Member => {
+                membership.delete().await?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    })
+    .await?;
+
+    if !has_left {
+        inertia::flash(
+            "toast",
+            json!({
+                "color": "error",
+                "title": "Owners cannot leave their household",
+                "description": "Make another member the owner first."
+            }),
+        )?;
+        return Ok(Redirect::back());
+    }
+
+    record_activity(
+        household.id,
+        user.id,
+        "member.left",
+        format!("{} left the household", user.name),
+    )
+    .await;
+
+    let next = first_or_new_household(&user, &household.base_currency).await?;
+    session.put(SESSION_HOUSEHOLD_KEY, next.id.to_string());
+
+    inertia::flash(
+        "toast",
+        json!({
+            "color": "neutral",
+            "title": format!("You left {}", household.name),
+            "description": format!("You are now in {}.", next.name),
+        }),
+    )?;
+    Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TransferOwnershipForm {
+    pub user_id: u64,
+}
+
+pub async fn transfer_ownership(
+    Authenticated(user): Authenticated<User>,
+    Params(household_id): Params<Uuid>,
+    Valid(form): Valid<TransferOwnershipForm>,
+) -> laravel::Result<Redirect> {
+    let new_owner = db::transaction(async |_| {
+        let household = lock_household(household_id).await?;
+        user.authorize(HouseholdPolicy::manage, &household).await?;
+
+        let (Some(mut current), Some(mut next)) = (
+            find_membership(household.id, user.id).await?,
+            find_membership(household.id, form.user_id).await?,
+        ) else {
+            return Err(laravel::abort(404));
+        };
+        if next.role == HouseholdRole::Owner {
+            return Err(laravel::abort(404));
+        }
+
+        update!(current {
+            role: HouseholdRole::Member
+        })
+        .await?;
+        update!(next {
+            role: HouseholdRole::Owner
+        })
+        .await?;
+        Ok(next.user.clone())
+    })
+    .await?;
+
+    record_activity(
+        household_id,
+        user.id,
+        "household.owner_changed",
+        format!("Made {} the household owner", new_owner.name),
+    )
+    .await;
+
+    inertia::flash(
+        "toast",
+        json!({ "color": "success", "title": format!("{} is now the owner", new_owner.name) }),
+    )?;
     Ok(Redirect::back())
 }
 

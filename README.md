@@ -33,7 +33,7 @@ Try the demo with `test@example.com` / `password`. Built with [Laravel Rust](htt
 - **Public Gift Lists**: Make individual items public to share a gift list at `/u/<username>` with friends and family.
 - **Cash Flow**: Track recurring income and expenses (weekly, monthly, or yearly) in any currency to calculate your monthly surplus.
 - **Savings**: Track bank accounts, cash, piggy banks, and investments in multiple currencies, and choose which accounts count toward your goals.
-- **Multi-Currency & Households**: Share workspaces with family or partners using private invite links (no email server required), automatically convert across 160+ currencies with optional manual rates, and secure accounts with two-factor authentication.
+- **Multi-Currency & Households**: Share workspaces with family or partners using private invite links (no email server required), hand a household over to another member, automatically convert across 160+ currencies with optional manual rates, and secure accounts with two-factor authentication.
 - **Activity**: See recent changes by everyone in your household on the dashboard.
 
 ## Screenshots
