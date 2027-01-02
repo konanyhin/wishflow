@@ -176,7 +176,7 @@ function savePassword() {
 // Household: Name & Currencies
 const householdForm = useForm({
     name: household.value?.name ?? '',
-    base_currency: household.value?.base_currency ?? 'PLN',
+    base_currency: household.value?.base_currency ?? 'USD',
     display_currency: household.value?.display_currency ?? 'USD',
     secondary_currency: household.value?.secondary_currency ?? 'UAH',
 });
@@ -283,6 +283,57 @@ function removeMember(memberId: number, name: string) {
     };
 }
 
+function leaveHousehold() {
+    const target = household.value;
+    if (!target) return;
+    const next =
+        auth.value.households.length > 1
+            ? 'You will switch to another household you belong to.'
+            : 'You will get a new, empty household of your own.';
+    confirmAction.value = {
+        title: 'Leave Household',
+        description: `Leave "${target.name}"? You lose access immediately, and you cannot rejoin with this account. Items you added stay there. ${next}`,
+        confirmLabel: 'Leave',
+        confirmIcon: 'i-lucide-log-out',
+        run: () => {
+            confirmLoading.value = true;
+            router.delete(`/settings/households/${target.id}/membership`, {
+                onFinish: () => {
+                    confirmLoading.value = false;
+                    confirmAction.value = null;
+                },
+            });
+        },
+    };
+}
+
+function makeOwner(memberId: number, name: string) {
+    const target = household.value;
+    if (!target) return;
+    confirmAction.value = {
+        member: { id: memberId, name },
+        title: 'Make Owner',
+        description: `Make ${name} the owner of "${target.name}"? You become a member, and only ${name} can undo this. As the owner, they can remove you or create a link that resets your password.`,
+        confirmLabel: 'Make Owner',
+        confirmColor: 'warning',
+        confirmIcon: 'i-lucide-crown',
+        run: () => {
+            confirmLoading.value = true;
+            router.put(
+                `/settings/households/${target.id}/owner`,
+                { user_id: memberId },
+                {
+                    preserveScroll: true,
+                    onFinish: () => {
+                        confirmLoading.value = false;
+                        confirmAction.value = null;
+                    },
+                },
+            );
+        },
+    };
+}
+
 const resetLink = ref<{ id: number; name: string; url: string } | null>(null);
 const resetLinkOpen = computed({
     get: () => resetLink.value !== null,
@@ -330,17 +381,22 @@ const newHouseholdOpen = ref(false);
 
 function memberMenuItems(member: HouseholdMember): DropdownMenuItem[][] {
     return [
-        ...(isDemo.value
-            ? []
-            : [
-                  [
+        [
+            {
+                label: 'Make owner',
+                icon: 'i-lucide-crown',
+                onSelect: () => makeOwner(member.id, member.name),
+            },
+            ...(isDemo.value
+                ? []
+                : [
                       {
                           label: 'Reset password',
                           icon: 'i-lucide-key-round',
                           onSelect: () => createResetLink(member.id, member.name),
                       },
-                  ],
-              ]),
+                  ]),
+        ],
         [
             {
                 label: 'Remove member',
@@ -546,8 +602,18 @@ const currencyFields = [
                             </UFormField>
                         </div>
                     </form>
-                    <template v-if="props.isOwner" #footer>
+                    <template #footer>
+                        <UButton
+                            v-if="!props.isOwner"
+                            color="error"
+                            variant="soft"
+                            icon="i-lucide-log-out"
+                            class="me-auto"
+                            label="Leave Household"
+                            @click="leaveHousehold"
+                        />
                         <UTooltip
+                            v-if="props.isOwner"
                             :text="
                                 canDeleteHousehold
                                     ? 'Permanently delete this household'
@@ -565,6 +631,7 @@ const currencyFields = [
                             />
                         </UTooltip>
                         <UButton
+                            v-if="props.isOwner"
                             type="submit"
                             form="household-form"
                             :loading="householdForm.processing"

@@ -25,7 +25,7 @@ const props = defineProps<{
 const page = usePage();
 const toast = useToast();
 const auth = computed(() => page.props.auth as SharedAuth);
-const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'PLN');
+const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'USD');
 
 const search = ref('');
 const statusFilter = ref<'planned' | 'purchased' | 'all'>('planned');
@@ -298,7 +298,7 @@ const itemForm = useForm({
     name: '',
     quantity: 1,
     unit_price_minor: 0,
-    currency: 'PLN',
+    currency: 'USD',
     url: '',
     image_url: '',
     assigned_to_id: null as number | null,

@@ -3,14 +3,13 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::session::Session;
 use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::http::handlers::dashboard;
 use crate::models::{Household, HouseholdMember, HouseholdRole, User};
 use crate::services::finance::record_activity;
-use crate::services::household::{SESSION_HOUSEHOLD_KEY, create_household_with_defaults};
+use crate::services::household::{ChosenHousehold, HOUSEHOLD_COOKIE, create_household_with_defaults};
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> laravel::Result<Page> {
@@ -73,11 +72,7 @@ pub struct RegisterForm {
     pub household_name: Option<String>,
 }
 
-pub async fn register(
-    auth: Auth<User>,
-    session: Session,
-    Valid(form): Valid<RegisterForm>,
-) -> laravel::Result<Redirect> {
+pub async fn register(auth: Auth<User>, Valid(form): Valid<RegisterForm>) -> laravel::Result<Redirect> {
     if crate::services::demo::is_demo_mode() {
         invalid!(email => "Registration is disabled in the public demo. Sign in with the demo account instead.");
     }
@@ -142,19 +137,18 @@ pub async fn register(
     };
 
     auth.login(&user).remember(true).await?;
-    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
 
     inertia::flash(
         "toast",
         json!({ "color": "success", "title": "Welcome to Wishflow!", "description": format!("Signed in to {}", household.name) }),
     )?;
 
-    Ok(redirect!(dashboard::index))
+    Ok(redirect!(dashboard::index).with_cookie(ChosenHousehold::remember(household.id)))
 }
 
 pub async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {
     auth.logout().await?;
-    Ok(redirect!(show_login))
+    Ok(redirect!(show_login).without_cookie(HOUSEHOLD_COOKIE))
 }
 
 #[laravel::auth::page(two_factor_challenge)]

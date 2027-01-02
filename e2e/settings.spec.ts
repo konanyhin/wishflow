@@ -49,6 +49,55 @@ test.describe('Settings — Household & Account', () => {
         }
     });
 
+    test('a member can leave after confirming, and an owner cannot', async ({ page }) => {
+        await loginAsDemo(page);
+        await page.goto('/settings');
+        await expect(page.getByRole('button', { name: 'Delete Household' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Leave Household' })).toHaveCount(0);
+
+        await switchHousehold(page, "Maya's Studio");
+        await page.goto('/settings');
+        await page.getByRole('button', { name: 'Leave Household' }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText('you cannot rejoin with this account');
+        await expect(dialog).toContainText('You will switch to another household you belong to.');
+
+        // The demo data is shared with other tests, so the request is checked but not sent.
+        let leaveRequest = '';
+        await page.route('**/membership', (route) => {
+            leaveRequest = `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+            return route.abort();
+        });
+        await dialog.getByRole('button', { name: 'Leave', exact: true }).click();
+        await expect.poll(() => leaveRequest).toMatch(/^DELETE \/settings\/households\/[\w-]+\/membership$/);
+        await switchHousehold(page, 'Home Sweet Home');
+    });
+
+    test('an owner can hand the household over, and get it back', async ({ page, browser }) => {
+        const handOver = async (owner: typeof page, name: string) => {
+            await owner.goto('/settings');
+            await owner.getByRole('button', { name: `Member actions for ${name}` }).click();
+            await owner.getByRole('menuitem', { name: 'Make owner' }).click();
+            await expect(owner.getByRole('dialog')).toContainText(`only ${name} can undo this`);
+            await owner.getByRole('dialog').getByRole('button', { name: 'Make Owner' }).click();
+            await expect(owner.getByText(`${name} is now the owner`).first()).toBeVisible();
+            await expect(owner.getByRole('button', { name: 'Leave Household' })).toBeVisible();
+        };
+
+        await loginAsDemo(page);
+        await switchHousehold(page, 'Japan Trip 2027');
+        await handOver(page, 'Maya Lin');
+
+        const mayaContext = await browser.newContext();
+        const maya = await mayaContext.newPage();
+        await loginAsDemo(maya, 'maya@example.com');
+        await switchHousehold(maya, 'Japan Trip 2027');
+        await handOver(maya, 'Alex Mercer');
+        await mayaContext.close();
+
+        await switchHousehold(page, 'Home Sweet Home');
+    });
+
     test('Account settings tab shows Profile, Public Gift Wishlist, Password, and 2FA setup', async ({ page }) => {
         await loginAsDemo(page);
         await page.goto('/settings');

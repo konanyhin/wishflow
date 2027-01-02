@@ -3,9 +3,9 @@ import { expect, type Page } from '@playwright/test';
 export const DEMO_EMAIL = 'test@example.com';
 export const DEMO_PASSWORD = 'password';
 
-export async function loginAsDemo(page: Page) {
+export async function loginAsDemo(page: Page, email = DEMO_EMAIL) {
     await page.goto('/login');
-    await page.locator('input[type="email"]').fill(DEMO_EMAIL);
+    await page.locator('input[type="email"]').fill(email);
     await page.locator('input[type="password"]').fill(DEMO_PASSWORD);
     await page.getByRole('button', { name: /sign in/i }).click();
     await page.waitForURL('**/dashboard');

@@ -80,6 +80,8 @@ pub fn routes(route: &mut Router) {
         route.post("/settings/households", settings::create_household);
         route.post("/settings/households/switch", settings::switch_household);
         route.delete("/settings/households/{id}", settings::destroy_household);
+        route.delete("/settings/households/{id}/membership", settings::leave_household);
+        route.put("/settings/households/{id}/owner", settings::transfer_ownership);
         route.delete("/settings/members/{id}", settings::remove_member);
         route
             .post("/settings/members/{id}/reset-link", settings::create_member_reset_link)

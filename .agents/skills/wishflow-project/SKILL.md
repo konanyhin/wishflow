@@ -20,7 +20,7 @@ description: Wishflow project rules, architecture, and workflow. Activate before
 
 - Store all monetary values as integer minor units (`i64`, `*_minor`) and use `laravel::numeric::Decimal` for FX and frequency math.
 - Keep migrations forward-only under `database/migrations/` and colocate each model with its enums, policy, and factory under `src/models/`.
-- Validate request bodies with `Valid<T>` (`#[laravel::input]`) and query strings with `Query<T>` (`#[laravel::query]`). Extract `Session` directly in handlers when resolving the active household.
+- Validate request bodies with `Valid<T>` (`#[laravel::input]`) and query strings with `Query<T>` (`#[laravel::query]`). Extract `ChosenHousehold` in handlers to resolve the active household. It has its own cookie, because a slow request saves an old session over a newer one.
 - Enforce household isolation on every query (`household_id.eq(household.id)`).
 
 ## 4. Frontend (Vue 3 + Inertia v3 + Nuxt UI v4)

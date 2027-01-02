@@ -28,6 +28,12 @@ function iconForAction(action: string): ActionIcon {
     if (action.includes('deleted') || action.includes('removed')) {
         return { icon: 'i-lucide-trash-2', color: 'error' };
     }
+    if (action === 'member.left') {
+        return { icon: 'i-lucide-log-out', color: 'warning' };
+    }
+    if (action === 'household.owner_changed') {
+        return { icon: 'i-lucide-crown', color: 'info' };
+    }
     if (action.includes('savings')) {
         return { icon: 'i-lucide-piggy-bank', color: 'primary' };
     }

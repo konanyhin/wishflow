@@ -1,8 +1,9 @@
 use app::models::{
-    ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency, WishlistStatus,
+    ActivityLog, ExchangeRate, Household, HouseholdMember, HouseholdRole, SavingsAccount, User, WishlistGroup,
+    WishlistItem, WishlistItemDependency, WishlistStatus,
 };
 use app::services::finance::{build_rate_map, convert_minor, refresh_all_households_rates};
-use app::services::household::create_household_with_defaults;
+use app::services::household::{HOUSEHOLD_COOKIE, create_household_with_defaults};
 use app::services::product_parser::fetch_url_metadata;
 use laravel::http::client;
 use laravel::model::{create, update};
@@ -12,6 +13,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::json;
+use tokio::sync::Notify;
 
 #[laravel::test]
 async fn guests_see_landing_and_are_redirected_from_dashboard(app: Application) {
@@ -893,7 +895,8 @@ async fn owner_vs_member_settings_authorization_and_household_switch(app: Applic
         .acting_as(&owner)
         .await
         .assert_redirect();
-    assert_eq!(app::models::HouseholdMember::query().count().await.unwrap(), 1);
+    assert_eq!(role(&household, &member).await, None);
+    assert_eq!(role(&household, &owner).await, Some(HouseholdRole::Owner));
 }
 
 #[laravel::test]
@@ -1556,4 +1559,228 @@ async fn the_wishlist_and_dashboard_plan_target_dates_from_the_same_figures(app:
             .equals("summary.waterfall.0.group_id", json!(group.id))
             .equals("summary.waterfall.0.total_base_minor", 10_000);
     }
+}
+
+async fn invite_member(app: &Application, household: &Household, name: &str, email: &str) -> User {
+    app.post("/logout").await;
+    app.post("/register")
+        .json(json!({
+            "name": name,
+            "email": email,
+            "password": "super-secret-password",
+            "invite_code": household.invite_code
+        }))
+        .await
+        .assert_redirect();
+
+    User::first_where(User::email.eq(email))
+        .await
+        .unwrap()
+        .expect("user should exist")
+}
+
+async fn role(household: &Household, user: &User) -> Option<HouseholdRole> {
+    HouseholdMember::query()
+        .filter(HouseholdMember::household_id.eq(household.id) & HouseholdMember::user_id.eq(user.id))
+        .first()
+        .await
+        .unwrap()
+        .map(|membership| membership.role)
+}
+
+async fn has_activity(household: &Household, summary: &str) -> bool {
+    ActivityLog::query()
+        .filter(ActivityLog::household_id.eq(household.id) & ActivityLog::summary.eq(summary))
+        .exists()
+        .await
+        .unwrap()
+}
+
+async fn leave(app: &Application, user: &User, household: &Household) -> TestResponse {
+    app.delete(format!("/settings/households/{}/membership", household.id))
+        .acting_as(user)
+        .await
+}
+
+async fn make_owner(app: &Application, user: &User, household: &Household, new_owner: &User) -> TestResponse {
+    app.put(format!("/settings/households/{}/owner", household.id))
+        .acting_as(user)
+        .json(json!({ "user_id": new_owner.id }))
+        .await
+}
+
+#[laravel::test]
+async fn members_can_leave_and_switch_to_another_household(app: Application) {
+    let owner = register_owner(&app, "Leave Owner", "leave-owner@example.com").await;
+    let shared = Household::query().first().await.unwrap().unwrap();
+    let member = invite_member(&app, &shared, "Leaver", "leaver@example.com").await;
+    let other = create_household_with_defaults(&member, "Own Place", "USD")
+        .await
+        .unwrap();
+
+    leave(&app, &member, &shared).await.assert_redirect();
+
+    assert_eq!(role(&shared, &member).await, None);
+    assert_eq!(role(&shared, &owner).await, Some(HouseholdRole::Owner));
+    assert!(has_activity(&shared, "Leaver left the household").await);
+    app.get("/settings")
+        .acting_as(&member)
+        .await
+        .assert_inertia()
+        .equals("auth.currentHousehold.id", json!(other.id))
+        .has_count("auth.households", 1);
+
+    leave(&app, &member, &shared).await.assert_forbidden();
+}
+
+#[laravel::test]
+async fn losing_the_only_household_gives_a_new_one_in_usd(app: Application) {
+    let owner = register_owner(&app, "Only Owner", "only-owner@example.com").await;
+    let shared = Household::query().first().await.unwrap().unwrap();
+    let leaver = invite_member(&app, &shared, "Leaver", "leaver@example.com").await;
+    let removed = invite_member(&app, &shared, "Removed", "removed@example.com").await;
+    let newcomer = User::factory().create().await.unwrap();
+    change_currencies(&app, &owner, "EUR", "USD").await.assert_redirect();
+    assert_eq!(Household::find_or_fail(shared.id).await.unwrap().base_currency, "EUR");
+
+    leave(&app, &leaver, &shared).await.assert_redirect();
+    app.delete(format!("/settings/members/{}", removed.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    for user in [&leaver, &removed, &newcomer] {
+        assert_eq!(role(&shared, user).await, None);
+        app.get("/settings")
+            .acting_as(user)
+            .await
+            .assert_inertia()
+            .equals("isOwner", true)
+            .equals("auth.currentHousehold.name", "My Household")
+            .equals("auth.currentHousehold.base_currency", "USD")
+            .has_count("auth.households", 1);
+    }
+    assert_eq!(Household::query().count().await.unwrap(), 4);
+}
+
+#[laravel::test]
+async fn owners_can_hand_over_a_household_and_then_leave(app: Application) {
+    let owner = register_owner(&app, "First Owner", "first-owner@example.com").await;
+    let household = Household::query().first().await.unwrap().unwrap();
+    let member = invite_member(&app, &household, "Second Owner", "second-owner@example.com").await;
+
+    leave(&app, &owner, &household).await.assert_redirect();
+    assert_eq!(role(&household, &owner).await, Some(HouseholdRole::Owner));
+
+    make_owner(&app, &owner, &household, &member).await.assert_redirect();
+    assert_eq!(role(&household, &owner).await, Some(HouseholdRole::Member));
+    assert_eq!(role(&household, &member).await, Some(HouseholdRole::Owner));
+    assert!(has_activity(&household, "Made Second Owner the household owner").await);
+
+    leave(&app, &owner, &household).await.assert_redirect();
+    assert_eq!(role(&household, &owner).await, None);
+}
+
+#[laravel::test]
+async fn only_an_owner_can_choose_a_new_owner_from_the_members(app: Application) {
+    let owner = register_owner(&app, "Real Owner", "real-owner@example.com").await;
+    let household = Household::query().first().await.unwrap().unwrap();
+    let member = invite_member(&app, &household, "Member", "member@example.com").await;
+    let outsider = invite_member(&app, &household, "Outsider", "outsider@example.com").await;
+    leave(&app, &outsider, &household).await.assert_redirect();
+
+    make_owner(&app, &member, &household, &member).await.assert_forbidden();
+    make_owner(&app, &outsider, &household, &outsider)
+        .await
+        .assert_forbidden();
+    make_owner(&app, &owner, &household, &outsider).await.assert_not_found();
+    make_owner(&app, &owner, &household, &owner).await.assert_not_found();
+
+    assert_eq!(role(&household, &owner).await, Some(HouseholdRole::Owner));
+    assert_eq!(role(&household, &member).await, Some(HouseholdRole::Member));
+}
+
+#[laravel::test]
+async fn only_switching_changes_the_chosen_household(app: Application) {
+    let user = register_owner(&app, "Switcher", "switcher@example.com").await;
+    let first = Household::query().first().await.unwrap().unwrap();
+    let second = create_household_with_defaults(&user, "Second Home", "USD")
+        .await
+        .unwrap();
+    let other = User::factory().create().await.unwrap();
+    let private = create_household_with_defaults(&other, "Private", "USD").await.unwrap();
+
+    let switched = app
+        .post("/settings/households/switch")
+        .acting_as(&user)
+        .json(json!({ "household_id": second.id }))
+        .await;
+    switched.assert_cookie(HOUSEHOLD_COOKIE, &second.id.to_string());
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_cookies_from(&switched)
+        .await
+        .assert_cookie_missing(HOUSEHOLD_COOKIE)
+        .assert_inertia()
+        .equals("auth.currentHousehold.id", json!(second.id));
+
+    for cookie in [private.id.to_string(), "not-an-id".to_string()] {
+        app.get("/dashboard")
+            .acting_as(&user)
+            .cookie(HOUSEHOLD_COOKIE, cookie)
+            .await
+            .assert_inertia()
+            .equals("auth.currentHousehold.id", json!(first.id));
+    }
+
+    app.post("/logout")
+        .acting_as(&user)
+        .await
+        .assert_cookie_expired(HOUSEHOLD_COOKIE);
+}
+
+static SLOW_REQUEST_STARTED: Notify = Notify::const_new();
+static SLOW_REQUEST_MAY_END: Notify = Notify::const_new();
+
+fn app_with_a_slow_route() -> Application {
+    app::testing::configure()
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/slow", async || {
+                    SLOW_REQUEST_STARTED.notify_one();
+                    SLOW_REQUEST_MAY_END.notified().await;
+                    "done"
+                });
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = app_with_a_slow_route)]
+async fn a_slow_request_does_not_undo_a_household_switch(app: Application) {
+    let user = register_owner(&app, "Quick Switcher", "quick@example.com").await;
+    let second = create_household_with_defaults(&user, "Second Home", "USD")
+        .await
+        .unwrap();
+    let page = app.get("/dashboard").acting_as(&user).await;
+
+    let (_, switched) = tokio::join!(app.get("/slow").acting_as(&user).with_cookies_from(&page), async {
+        SLOW_REQUEST_STARTED.notified().await;
+        let switched = app
+            .post("/settings/households/switch")
+            .acting_as(&user)
+            .with_cookies_from(&page)
+            .json(json!({ "household_id": second.id }))
+            .await;
+        SLOW_REQUEST_MAY_END.notify_one();
+        switched
+    });
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_cookies_from(&switched)
+        .await
+        .assert_inertia()
+        .equals("auth.currentHousehold.id", json!(second.id));
 }

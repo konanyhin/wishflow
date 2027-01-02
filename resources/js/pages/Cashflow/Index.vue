@@ -143,7 +143,7 @@ const form = useForm({
     kind: 'expense' as 'income' | 'expense',
     name: '',
     amount_minor: 0,
-    currency: 'PLN',
+    currency: 'USD',
     frequency: 'monthly' as 'monthly' | 'yearly' | 'weekly',
     category: '',
     is_active: true,

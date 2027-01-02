@@ -2,18 +2,17 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::session::Session;
 use serde_json::json;
 
 use crate::models::{
     ActivityLog, CashflowItem, ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
 };
 use crate::services::finance::{build_rate_map, compute_dashboard, record_activity};
-use crate::services::household::resolve_current_household;
+use crate::services::household::{ChosenHousehold, resolve_current_household};
 
 #[laravel::auth::page(home)]
-pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
-    let household = resolve_current_household(&session, &user).await?;
+pub async fn index(Authenticated(user): Authenticated<User>, chosen: ChosenHousehold) -> laravel::Result<Page> {
+    let household = resolve_current_household(&chosen, &user).await?;
 
     let rates = ExchangeRate::query()
         .filter(ExchangeRate::household_id.eq(household.id))
@@ -102,10 +101,10 @@ pub struct UpdateDebtForm {
 
 pub async fn update_debt(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<UpdateDebtForm>,
 ) -> laravel::Result<Redirect> {
-    let mut household = resolve_current_household(&session, &user).await?;
+    let mut household = resolve_current_household(&chosen, &user).await?;
     let base = household.base_currency.clone();
 
     update!(household {
