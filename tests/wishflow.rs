@@ -1,10 +1,11 @@
-use app::models::{ExchangeRate, Household, User, WishlistGroup, WishlistItem};
+use app::models::{ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistStatus};
 use app::services::finance::refresh_all_households_rates;
 use app::services::household::create_household_with_defaults;
 use app::services::product_parser::fetch_url_metadata;
 use laravel::http::client;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::numeric::Decimal;
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -1216,4 +1217,166 @@ async fn gravatar_is_served_for_household_members_only(app: Application) {
         .await
         .assert_not_found();
     http.assert_sent_count(3);
+}
+
+async fn create_account(app: &Application, user: &User, name: &str, currency: &str, balance_minor: i64) -> Uuid {
+    app.post("/savings")
+        .acting_as(user)
+        .json(json!({
+            "name": name,
+            "currency": currency,
+            "balance_minor": balance_minor,
+            "account_type": "bank",
+            "include_in_total": true
+        }))
+        .await
+        .assert_redirect();
+
+    SavingsAccount::first_where(SavingsAccount::name.eq(name))
+        .await
+        .unwrap()
+        .expect("savings account should exist")
+        .id
+}
+
+async fn create_item(app: &Application, user: &User, name: &str, unit_price_minor: i64) -> WishlistItem {
+    let group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+    app.post("/wishlist/items")
+        .acting_as(user)
+        .json(json!({
+            "group_id": group.id,
+            "name": name,
+            "quantity": 1,
+            "unit_price_minor": unit_price_minor,
+            "currency": "USD"
+        }))
+        .await
+        .assert_redirect();
+
+    WishlistItem::first_where(WishlistItem::name.eq(name))
+        .await
+        .unwrap()
+        .expect("item should exist")
+}
+
+async fn toggle_purchased(app: &Application, user: &User, item: &WishlistItem, account_id: Option<Uuid>) {
+    app.post(format!("/wishlist/items/{}/toggle", item.id))
+        .acting_as(user)
+        .json(json!({ "savings_account_id": account_id }))
+        .await
+        .assert_redirect();
+}
+
+async fn balance(account_id: Uuid) -> i64 {
+    SavingsAccount::find(account_id).await.unwrap().unwrap().balance_minor
+}
+
+async fn status(item: &WishlistItem) -> WishlistStatus {
+    WishlistItem::find(item.id).await.unwrap().unwrap().status
+}
+
+#[laravel::test]
+async fn undoing_a_purchase_returns_exactly_what_was_deducted(app: Application) {
+    let user = register_owner(&app, "Undo Owner", "undo@example.com").await;
+    let account_id = create_account(&app, &user, "Undo Vault", "USD", 10_000).await;
+    let mut item = create_item(&app, &user, "Desk Lamp", 2_500).await;
+
+    toggle_purchased(&app, &user, &item, Some(account_id)).await;
+    assert_eq!(balance(account_id).await, 7_500);
+
+    update!(item {
+        unit_price_minor: 9_900
+    })
+    .await
+    .unwrap();
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(
+        balance(account_id).await,
+        10_000,
+        "a later price change must not affect the refund"
+    );
+    assert_eq!(status(&item).await, WishlistStatus::Planned);
+
+    // A purchase without a deduction must not return the earlier one again.
+    toggle_purchased(&app, &user, &item, None).await;
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(balance(account_id).await, 10_000);
+}
+
+#[laravel::test]
+async fn undoing_a_purchase_returns_only_what_the_account_could_cover(app: Application) {
+    let user = register_owner(&app, "Short Owner", "short@example.com").await;
+    let item = create_item(&app, &user, "Desk Lamp", 2_500).await;
+
+    let short_id = create_account(&app, &user, "Nearly Empty", "USD", 1_000).await;
+    toggle_purchased(&app, &user, &item, Some(short_id)).await;
+    assert_eq!(balance(short_id).await, 0);
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(balance(short_id).await, 1_000);
+
+    let overdrawn_id = create_account(&app, &user, "Overdrawn", "USD", -500).await;
+    toggle_purchased(&app, &user, &item, Some(overdrawn_id)).await;
+    assert_eq!(
+        balance(overdrawn_id).await,
+        -500,
+        "a purchase must never raise a balance"
+    );
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(balance(overdrawn_id).await, -500);
+}
+
+#[laravel::test]
+async fn undoing_a_purchase_works_after_its_account_changes(app: Application) {
+    let user = register_owner(&app, "Change Owner", "change@example.com").await;
+    let item = create_item(&app, &user, "Desk Lamp", 2_500).await;
+
+    let deleted_id = create_account(&app, &user, "Short Lived", "USD", 10_000).await;
+    toggle_purchased(&app, &user, &item, Some(deleted_id)).await;
+    app.delete(format!("/savings/{deleted_id}"))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(status(&item).await, WishlistStatus::Planned);
+
+    let household = Household::query()
+        .first()
+        .await
+        .unwrap()
+        .expect("household should exist");
+    ExchangeRate::query()
+        .filter(ExchangeRate::household_id.eq(household.id))
+        .delete()
+        .await
+        .unwrap();
+    create!(ExchangeRate {
+        household_id: household.id,
+        base_currency: "USD",
+        quote_currency: "PLN",
+        rate: Decimal::from(4),
+        is_manual: true,
+        fetched_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+
+    let account_id = create_account(&app, &user, "Moved Abroad", "USD", 10_000).await;
+    toggle_purchased(&app, &user, &item, Some(account_id)).await;
+    app.put(format!("/savings/{account_id}"))
+        .acting_as(&user)
+        .json(json!({
+            "name": "Moved Abroad",
+            "currency": "PLN",
+            "balance_minor": 30_000,
+            "account_type": "bank",
+            "include_in_total": true
+        }))
+        .await
+        .assert_redirect();
+    toggle_purchased(&app, &user, &item, None).await;
+    assert_eq!(
+        balance(account_id).await,
+        40_000,
+        "25.00 USD should return as 100.00 PLN"
+    );
 }

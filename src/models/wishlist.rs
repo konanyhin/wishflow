@@ -62,6 +62,9 @@ pub struct WishlistItem {
     pub position: i32,
     pub notes: Option<String>,
     pub purchased_at: Option<Timestamp>,
+    pub deducted_account_id: Option<Uuid>,
+    pub deducted_minor: Option<i64>,
+    pub deducted_currency: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

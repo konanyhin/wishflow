@@ -94,3 +94,35 @@ test('required items are listed by group, with the current group first', async (
     await expect(groups.nth(1).getByRole('option', { name: '65" OLED TV' })).toBeAttached();
     await expect(groups.nth(1).getByRole('option', { name: 'Standing Desk Frame' })).toHaveCount(0);
 });
+
+test('a purchase warns when the account holds too little, and undoing it returns the money', async ({ page }) => {
+    await loginAsDemo(page);
+    const accountName = `E2E Account ${Date.now()}`;
+    await page.goto('/savings');
+    await page.getByRole('button', { name: 'Add Account' }).first().click();
+    await page.getByRole('dialog').getByLabel('Account Name').fill(accountName);
+    await page.getByRole('dialog').getByLabel('Balance').fill('10.00');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(accountName).first()).toBeVisible();
+
+    await page.goto('/wishlist');
+    await page.getByRole('button', { name: 'Home Office Upgrade', exact: true }).click();
+    await page.getByRole('button', { name: 'Toggle purchased: Standing Desk Frame' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Not enough in this account')).toHaveCount(0);
+    await dialog.getByLabel('Deduct From Savings').click();
+    await page.getByRole('option', { name: accountName }).click();
+    await expect(dialog.getByText('Not enough in this account')).toBeVisible();
+    await dialog.getByRole('button', { name: /Confirm Purchase|Purchase Anyway/ }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Purchased', exact: true }).click();
+    await page.getByRole('button', { name: 'Toggle purchased: Standing Desk Frame' }).click();
+    await expect(page.getByText(new RegExp(`^Returned 10\\.00 \\w+ to ${accountName}$`))).toBeVisible();
+
+    await page.goto('/savings');
+    await page.getByRole('button', { name: `Account actions for ${accountName}` }).click();
+    await page.getByRole('menuitem', { name: /delete/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText(accountName)).toHaveCount(0);
+});
