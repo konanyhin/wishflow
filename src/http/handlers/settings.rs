@@ -14,7 +14,8 @@ use serde_json::json;
 
 use crate::models::{ExchangeRate, Household, HouseholdMember, HouseholdPolicy, HouseholdRole, User};
 use crate::services::finance::{
-    build_rate_map, convert_minor, get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates,
+    build_rate_map, convert_minor, format_amount, get_cached_usd_rates, lookup_pair_rate, record_activity,
+    refresh_household_rates,
 };
 use crate::services::household::{
     ChosenHousehold, create_household_with_defaults, find_membership, first_or_new_household, generate_invite_code,
@@ -117,9 +118,9 @@ pub async fn update_household(
 
         Ok((old_base != base && old_debt_minor != 0).then(|| {
             format!(
-                "{:.2} {old_base} to {:.2} {base}",
-                old_debt_minor as f64 / 100.0,
-                debt_minor as f64 / 100.0
+                "{} to {}",
+                format_amount(old_debt_minor, &old_base),
+                format_amount(debt_minor, &base)
             )
         }))
     })

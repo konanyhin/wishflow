@@ -6,7 +6,7 @@ import ConfirmModal from '@/components/ConfirmModal.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { CURRENCIES, amountInputProps, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import type { CashflowItem, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -180,7 +180,7 @@ function openEdit(item: CashflowItem) {
     form.category = item.category ?? '';
     form.is_active = item.is_active;
     form.notes = item.notes ?? '';
-    amountInput.value = minorToInput(item.amount_minor);
+    amountInput.value = minorToInput(item.amount_minor, item.currency);
     modalOpen.value = true;
 }
 
@@ -456,9 +456,8 @@ const frequencyOptions = [
                             <UInput
                                 v-model="amountInput"
                                 type="number"
-                                step="0.01"
+                                v-bind="amountInputProps(form.currency, form.amount_minor)"
                                 min="0"
-                                placeholder="0.00"
                                 class="w-full"
                                 required
                             />

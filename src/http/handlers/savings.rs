@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::models::{AccountType, ExchangeRate, SavingsAccount, User};
-use crate::services::finance::{build_rate_map, convert_minor, record_activity};
+use crate::services::finance::{build_rate_map, convert_minor, format_amount, record_activity};
 use crate::services::household::{ChosenHousehold, resolve_current_household};
 
 pub async fn index(Authenticated(user): Authenticated<User>, chosen: ChosenHousehold) -> laravel::Result<Page> {
@@ -97,10 +97,9 @@ pub async fn store(
         user.id,
         "savings.created",
         format!(
-            "Created savings account \"{}\" ({:.2} {})",
+            "Created savings account \"{}\" ({})",
             acc.name,
-            acc.balance_minor as f64 / 100.0,
-            acc.currency
+            format_amount(acc.balance_minor, &acc.currency)
         ),
     )
     .await;
@@ -135,10 +134,9 @@ pub async fn update_account(
         user.id,
         "savings.updated",
         format!(
-            "Updated \"{}\" to {:.2} {}",
+            "Updated \"{}\" to {}",
             acc.name,
-            acc.balance_minor as f64 / 100.0,
-            acc.currency
+            format_amount(acc.balance_minor, &acc.currency)
         ),
     )
     .await;
@@ -177,12 +175,10 @@ pub async fn adjust_balance(
         user.id,
         "savings.adjusted",
         format!(
-            "Adjusted \"{}\" by {sign}{:.2} {} (now {:.2} {})",
+            "Adjusted \"{}\" by {sign}{} (now {})",
             acc.name,
-            form.delta_minor as f64 / 100.0,
-            acc.currency,
-            new_balance as f64 / 100.0,
-            acc.currency
+            format_amount(form.delta_minor, &acc.currency),
+            format_amount(new_balance, &acc.currency)
         ),
     )
     .await;

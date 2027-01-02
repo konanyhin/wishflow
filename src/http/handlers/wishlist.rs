@@ -14,7 +14,9 @@ use crate::models::{
     CashflowItem, ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
     WishlistPriority, WishlistStatus,
 };
-use crate::services::finance::{RateMap, build_rate_map, compute_dashboard, convert_minor, record_activity};
+use crate::services::finance::{
+    RateMap, build_rate_map, compute_dashboard, convert_minor, format_amount, record_activity,
+};
 use crate::services::household::{ChosenHousehold, is_household_member, resolve_current_household, user_households};
 use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
@@ -382,10 +384,9 @@ pub async fn store_item(
         user.id,
         "item.created",
         format!(
-            "Added {} ({:.2} {})",
+            "Added {} ({})",
             item.name,
-            (item.unit_price_minor * i64::from(item.quantity)) as f64 / 100.0,
-            item.currency
+            format_amount(item.unit_price_minor * i64::from(item.quantity), &item.currency)
         ),
     )
     .await;
@@ -582,9 +583,8 @@ async fn undo_purchase(item: &mut WishlistItem) -> laravel::Result<Option<String
     .await?;
 
     Ok(Some(format!(
-        "{:.2} {} to {}",
-        refund_minor as f64 / 100.0,
-        account.currency,
+        "{} to {}",
+        format_amount(refund_minor, &account.currency),
         account.name
     )))
 }

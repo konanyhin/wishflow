@@ -198,13 +198,40 @@ pub fn find_rate(from: &str, to: &str, rates: &RateMap) -> Decimal {
     Decimal::from(1)
 }
 
+/// ISO 4217 currencies without a smaller unit. Keep in sync with `ZERO_DECIMAL_CURRENCIES` in `lib/money.ts`.
+const ZERO_DECIMAL_CURRENCIES: [&str; 17] = [
+    "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF",
+    "XPF",
+];
+
+fn has_no_decimals(currency: &str) -> bool {
+    ZERO_DECIMAL_CURRENCIES
+        .iter()
+        .any(|code| code.eq_ignore_ascii_case(currency))
+}
+
+/// Amounts are stored in hundredths in every currency, also in those that have no smaller unit.
+pub fn format_amount(amount_minor: i64, currency: &str) -> String {
+    let amount = amount_minor as f64 / 100.0;
+    if has_no_decimals(currency) {
+        format!("{:.0} {currency}", amount.round())
+    } else {
+        format!("{amount:.2} {currency}")
+    }
+}
+
 pub fn convert_minor(amount_minor: i64, from: &str, to: &str, rates: &RateMap) -> i64 {
     if from.eq_ignore_ascii_case(to) || amount_minor == 0 {
         return amount_minor;
     }
     let rate = find_rate(from, to, rates);
     let converted = Decimal::from(amount_minor) * rate;
-    converted.round(0).to_string().parse::<i64>().unwrap_or(amount_minor)
+    // A conversion to yen gives whole yen, so that what is saved matches what is shown.
+    converted
+        .round(if has_no_decimals(to) { -2 } else { 0 })
+        .to_string()
+        .parse::<i64>()
+        .unwrap_or(amount_minor)
 }
 
 pub fn normalize_to_monthly_minor(amount_minor: i64, frequency: CashflowFrequency) -> i64 {

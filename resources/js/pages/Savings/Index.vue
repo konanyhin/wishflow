@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import type { DropdownMenuItem } from '@nuxt/ui';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import StatCard from '@/components/StatCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { CURRENCIES, formatMinor, minorToInput, parseToMinor, wrappable } from '@/lib/money';
+import { CURRENCIES, amountInputProps, formatMinor, minorToInput, parseToMinor, wrappable } from '@/lib/money';
 import type { SavingsAccount, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -25,7 +25,9 @@ const excludedCount = computed(() => props.accounts.filter((acc) => !acc.include
 
 const modalOpen = ref(false);
 const editingId = ref<string | null>(null);
-const balanceInput = ref('0.00');
+// A balance may be negative, but without a `min` browsers count steps from the current value and accept any fraction.
+const LOWEST_BALANCE = -1_000_000_000_000;
+const balanceInput = ref('0');
 
 const form = useForm({
     name: '',
@@ -43,7 +45,7 @@ function resetForm() {
     form.balance_minor = 0;
     form.account_type = 'bank';
     form.include_in_total = true;
-    balanceInput.value = '0.00';
+    balanceInput.value = minorToInput(0, baseCurrency.value);
 }
 
 function openCreate() {
@@ -59,7 +61,7 @@ function openEdit(acc: SavingsAccount) {
     form.balance_minor = acc.balance_minor;
     form.account_type = acc.account_type;
     form.include_in_total = acc.include_in_total;
-    balanceInput.value = minorToInput(acc.balance_minor);
+    balanceInput.value = minorToInput(acc.balance_minor, acc.currency);
     modalOpen.value = true;
 }
 
@@ -87,6 +89,7 @@ function save() {
 
 const adjustModalOpen = ref(false);
 const adjustTarget = ref<SavingsAccount | null>(null);
+const adjustForm = useTemplateRef<HTMLFormElement>('adjustForm');
 const deltaInput = ref('');
 
 function openAdjust(acc: SavingsAccount) {
@@ -96,7 +99,7 @@ function openAdjust(acc: SavingsAccount) {
 }
 
 function submitAdjust(sign: 1 | -1) {
-    if (!adjustTarget.value) return;
+    if (!adjustTarget.value || !adjustForm.value?.reportValidity()) return;
     const minor = Math.abs(parseToMinor(deltaInput.value)) * sign;
     if (minor === 0) return;
     router.post(
@@ -310,7 +313,14 @@ function shareLabel(acc: SavingsAccount): string {
                     </UFormField>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <UFormField label="Balance" name="balance_minor" :error="form.errors.balance_minor">
-                            <UInput v-model="balanceInput" type="number" step="0.01" class="w-full" required />
+                            <UInput
+                                v-model="balanceInput"
+                                type="number"
+                                v-bind="amountInputProps(form.currency, form.balance_minor)"
+                                :min="LOWEST_BALANCE"
+                                class="w-full"
+                                required
+                            />
                         </UFormField>
                         <UFormField label="Currency" name="currency" :error="form.errors.currency">
                             <USelect v-model="form.currency" :items="currencyOptions" class="w-full" />
@@ -338,14 +348,13 @@ function shareLabel(acc: SavingsAccount): string {
             :description="`Change the balance of ${adjustTarget?.name ?? 'this account'}.`"
         >
             <template #body>
-                <form id="adjust-form" class="space-y-4" @submit.prevent="submitAdjust(1)">
+                <form id="adjust-form" ref="adjustForm" class="space-y-4" @submit.prevent="submitAdjust(1)">
                     <UFormField :label="`Amount (${adjustTarget?.currency ?? ''})`" name="delta_minor">
                         <UInput
                             v-model="deltaInput"
                             type="number"
-                            step="0.01"
+                            v-bind="amountInputProps(adjustTarget?.currency ?? baseCurrency)"
                             min="0"
-                            placeholder="0.00"
                             class="w-full"
                             autofocus
                         />

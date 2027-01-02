@@ -2,7 +2,7 @@ use app::models::{
     ActivityLog, ExchangeRate, Household, HouseholdMember, HouseholdRole, SavingsAccount, User, WishlistGroup,
     WishlistItem, WishlistItemDependency, WishlistStatus,
 };
-use app::services::finance::{build_rate_map, convert_minor, refresh_all_households_rates};
+use app::services::finance::{build_rate_map, convert_minor, format_amount, refresh_all_households_rates};
 use app::services::household::{HOUSEHOLD_COOKIE, create_household_with_defaults};
 use app::services::product_parser::fetch_url_metadata;
 use laravel::http::client;
@@ -1440,7 +1440,11 @@ async fn changing_the_base_currency_needs_an_exchange_rate(app: Application) {
         .expect("USD to JPY rate should be saved");
     let (currency, debt_minor) = debt().await;
     assert_eq!(currency, "JPY");
-    assert_eq!(Decimal::from(debt_minor), (Decimal::from(100_000) * rate.rate).round(0));
+    // Yen has no smaller unit, so the debt becomes a whole amount.
+    assert_eq!(
+        Decimal::from(debt_minor),
+        (Decimal::from(100_000) * rate.rate).round(-2)
+    );
 }
 
 async fn change_currencies(app: &Application, owner: &User, base: &str, display: &str) -> TestResponse {
@@ -1783,4 +1787,23 @@ async fn a_slow_request_does_not_undo_a_household_switch(app: Application) {
         .await
         .assert_inertia()
         .equals("auth.currentHousehold.id", json!(second.id));
+}
+
+#[test]
+fn currencies_without_a_smaller_unit_use_whole_amounts() {
+    let rates = [(("USD".to_string(), "JPY".to_string()), "154.321".parse().unwrap())].into();
+
+    assert_eq!(convert_minor(1_000, "USD", "JPY", &rates), 154_300);
+    assert_eq!(convert_minor(1_000_000_000, "USD", "JPY", &rates), 154_321_000_000);
+    assert_eq!(convert_minor(154_321, "JPY", "USD", &rates), 1_000);
+    assert_eq!(
+        convert_minor(150_050, "JPY", "JPY", &rates),
+        150_050,
+        "saved amounts keep their value"
+    );
+
+    assert_eq!(format_amount(150_000, "JPY"), "1500 JPY");
+    assert_eq!(format_amount(-30_000, "jpy"), "-300 jpy");
+    assert_eq!(format_amount(150_000, "USD"), "1500.00 USD");
+    assert_eq!(format_amount(-5, "USD"), "-0.05 USD");
 }
