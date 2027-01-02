@@ -761,7 +761,7 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
         let base_currency = Household::find(*hid)
             .await?
             .map(|h| h.base_currency)
-            .unwrap_or_else(|| "PLN".to_string());
+            .unwrap_or_else(|| "USD".to_string());
         let rates = ExchangeRate::query()
             .filter(ExchangeRate::household_id.eq(*hid))
             .get()
