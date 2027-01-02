@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::{OnceLock, RwLock};
 use std::time::{Duration, Instant};
@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::models::{
     ActivityLog, CashflowFrequency, CashflowItem, CashflowKind, ExchangeRate, Household, SavingsAccount, WishlistGroup,
-    WishlistItem, WishlistPriority, WishlistStatus,
+    WishlistItem, WishlistItemDependency, WishlistPriority, WishlistStatus,
 };
 
 pub type RateMap = HashMap<(String, String), Decimal>;
@@ -229,6 +229,8 @@ pub struct WaterfallItemDto {
     pub group_id: Uuid,
     pub group_name: String,
     pub priority: WishlistPriority,
+    /// The item this one was moved ahead for, when something needs it earlier than its own place in the queue.
+    pub required_by: Option<String>,
     pub name: String,
     pub quantity: i32,
     pub unit_price_minor: i64,
@@ -273,6 +275,7 @@ pub fn compute_dashboard(
     cashflows: &[CashflowItem],
     groups: &[WishlistGroup],
     items: &[WishlistItem],
+    dependencies: &[WishlistItemDependency],
 ) -> DashboardSummary {
     let base = &household.base_currency;
 
@@ -294,21 +297,7 @@ pub fn compute_dashboard(
     }
     let monthly_surplus_minor = monthly_income_minor - monthly_expenses_minor;
 
-    let group_map: HashMap<Uuid, &WishlistGroup> = groups.iter().map(|g| (g.id, g)).collect();
-
-    let mut planned: Vec<(&WishlistItem, &WishlistGroup)> = items
-        .iter()
-        .filter(|i| i.status == WishlistStatus::Planned)
-        .filter_map(|i| group_map.get(&i.group_id).map(|g| (i, *g)))
-        .collect();
-
-    planned.sort_by_key(|(item, group)| {
-        let prio_rank = match group.priority {
-            WishlistPriority::MustHave => 0,
-            WishlistPriority::Optional => 1,
-        };
-        (prio_rank, group.position, item.position, item.created_at)
-    });
+    let planned = purchase_queue(groups, items, dependencies);
 
     let mut must_have_count = 0usize;
     let mut must_have_minor = 0i64;
@@ -319,11 +308,17 @@ pub fn compute_dashboard(
     let mut cumulative_shortfall = (household.debt_minor - total_saved_minor).max(0);
     let mut waterfall = Vec::with_capacity(planned.len());
 
-    for (item, group) in planned {
+    for entry in planned {
+        let QueuedItem {
+            item,
+            group,
+            priority,
+            required_by,
+        } = entry;
         let line_orig = item.unit_price_minor.saturating_mul(i64::from(item.quantity.max(1)));
         let total_base = convert_minor(line_orig, &item.currency, base, rates);
 
-        match group.priority {
+        match priority {
             WishlistPriority::MustHave => {
                 must_have_count += item.quantity.max(1) as usize;
                 must_have_minor += total_base;
@@ -357,7 +352,8 @@ pub fn compute_dashboard(
             id: item.id,
             group_id: group.id,
             group_name: group.name.clone(),
-            priority: group.priority,
+            priority,
+            required_by: required_by.map(|dependent| dependent.name.clone()),
             name: item.name.clone(),
             quantity: item.quantity,
             unit_price_minor: item.unit_price_minor,
@@ -409,6 +405,91 @@ pub fn compute_dashboard(
         base_to_secondary_rate,
         waterfall,
     }
+}
+
+struct QueuedItem<'a> {
+    item: &'a WishlistItem,
+    group: &'a WishlistGroup,
+    priority: WishlistPriority,
+    required_by: Option<&'a WishlistItem>,
+}
+
+/// Orders planned items by priority, then moves each required item ahead of the first item that needs it.
+/// A moved item takes over that item's priority, because the one cannot be used without the other.
+fn purchase_queue<'a>(
+    groups: &'a [WishlistGroup],
+    items: &'a [WishlistItem],
+    dependencies: &[WishlistItemDependency],
+) -> Vec<QueuedItem<'a>> {
+    let group_map: HashMap<Uuid, &WishlistGroup> = groups.iter().map(|g| (g.id, g)).collect();
+    let mut planned: Vec<(&WishlistItem, &WishlistGroup)> = items
+        .iter()
+        .filter(|i| i.status == WishlistStatus::Planned)
+        .filter_map(|i| group_map.get(&i.group_id).map(|g| (i, *g)))
+        .collect();
+
+    planned.sort_by_key(|(item, group)| {
+        let prio_rank = match group.priority {
+            WishlistPriority::MustHave => 0,
+            WishlistPriority::Optional => 1,
+        };
+        (prio_rank, group.position, item.position, item.created_at)
+    });
+
+    let places: HashMap<Uuid, usize> = planned.iter().enumerate().map(|(i, (item, _))| (item.id, i)).collect();
+    let mut required_places: Vec<Vec<usize>> = vec![Vec::new(); planned.len()];
+    for dependency in dependencies {
+        if let (Some(&item), Some(&required)) = (
+            places.get(&dependency.item_id),
+            places.get(&dependency.required_item_id),
+        ) {
+            required_places[item].push(required);
+        }
+    }
+    for required in &mut required_places {
+        required.sort_unstable();
+    }
+
+    let mut queue = Vec::with_capacity(planned.len());
+    let mut visited = HashSet::new();
+    for place in 0..planned.len() {
+        let priority = planned[place].1.priority;
+        enqueue(
+            place,
+            None,
+            priority,
+            &planned,
+            &required_places,
+            &mut visited,
+            &mut queue,
+        );
+    }
+    queue
+}
+
+fn enqueue<'a>(
+    place: usize,
+    required_by: Option<&'a WishlistItem>,
+    priority: WishlistPriority,
+    planned: &[(&'a WishlistItem, &'a WishlistGroup)],
+    required_places: &[Vec<usize>],
+    visited: &mut HashSet<usize>,
+    queue: &mut Vec<QueuedItem<'a>>,
+) {
+    if !visited.insert(place) {
+        return;
+    }
+
+    let (item, group) = planned[place];
+    for &required in &required_places[place] {
+        enqueue(required, Some(item), priority, planned, required_places, visited, queue);
+    }
+    queue.push(QueuedItem {
+        item,
+        group,
+        priority,
+        required_by,
+    });
 }
 
 pub async fn record_activity(household_id: Uuid, user_id: u64, action: &str, summary: impl Into<String>) {

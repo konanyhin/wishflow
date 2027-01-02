@@ -58,6 +58,7 @@ export interface WaterfallItem {
     group_id: string;
     group_name: string;
     priority: 'must_have' | 'optional';
+    required_by: string | null;
     name: string;
     quantity: number;
     unit_price_minor: number;

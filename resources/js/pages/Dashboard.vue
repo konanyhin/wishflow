@@ -240,7 +240,7 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
         <div class="grid items-start grid-cols-1 gap-6 xl:grid-cols-3">
             <SectionCard
                 title="Waterfall Purchasing Queue"
-                description="Savings flow through Must Have items first, then Optional"
+                description="Savings go to Must Have items and anything they require first, then Optional"
                 class="xl:col-span-2"
             >
                 <template #actions>

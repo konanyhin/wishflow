@@ -1,4 +1,6 @@
-use app::models::{ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistStatus};
+use app::models::{
+    ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency, WishlistStatus,
+};
 use app::services::finance::{build_rate_map, convert_minor, refresh_all_households_rates};
 use app::services::household::create_household_with_defaults;
 use app::services::product_parser::fetch_url_metadata;
@@ -1470,4 +1472,62 @@ async fn household_rates_win_over_built_in_rates_in_both_directions(app: Applica
     let rates = build_rate_map(&ExchangeRate::all().await.unwrap());
     assert_eq!(convert_minor(8_000, "EUR", "USD", &rates), 10_000);
     assert_eq!(convert_minor(10_000, "USD", "EUR", &rates), 8_000);
+}
+
+#[laravel::test]
+async fn the_timeline_plans_required_items_before_the_items_that_need_them(app: Application) {
+    let owner = register_owner(&app, "Timeline Owner", "timeline@example.com").await;
+    let optional = WishlistGroup::first_where(WishlistGroup::name.eq("Nice to Have"))
+        .await
+        .unwrap()
+        .expect("starter group");
+
+    let mount = create_item(&app, &owner, "Wall Mount", 1_000).await;
+    create_item(&app, &owner, "Desk Lamp", 2_000).await;
+    let mut lamp_shade = create_item(&app, &owner, "Lamp Shade", 4_000).await;
+    let mut tv = create_item(&app, &owner, "TV", 8_000).await;
+    let mut adapter = create_item(&app, &owner, "Power Adapter", 16_000).await;
+    for item in [&mut lamp_shade, &mut tv, &mut adapter] {
+        update!(item { group_id: optional.id }).await.unwrap();
+    }
+    require(&mount, &tv).await;
+    require(&tv, &adapter).await;
+
+    app.get("/dashboard")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("summary.waterfall.0.name", "Power Adapter")
+        .equals("summary.waterfall.0.priority", "must_have")
+        .equals("summary.waterfall.0.required_by", "TV")
+        .equals("summary.waterfall.1.name", "TV")
+        .equals("summary.waterfall.1.required_by", "Wall Mount")
+        .equals("summary.waterfall.2.name", "Wall Mount")
+        .equals("summary.waterfall.2.required_by", json!(null))
+        .equals("summary.waterfall.3.name", "Desk Lamp")
+        .equals("summary.waterfall.4.name", "Lamp Shade")
+        .equals("summary.waterfall.4.priority", "optional")
+        .has_count("summary.waterfall", 5)
+        .equals("summary.must_have_minor", 27_000)
+        .equals("summary.optional_minor", 4_000);
+
+    toggle_purchased(&app, &owner, &tv, None).await;
+    app.get("/dashboard")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("summary.waterfall.0.name", "Wall Mount")
+        .equals("summary.waterfall.1.name", "Desk Lamp")
+        .equals("summary.must_have_minor", 3_000)
+        .equals("summary.optional_minor", 20_000);
+}
+
+async fn require(item: &WishlistItem, required: &WishlistItem) {
+    create!(WishlistItemDependency {
+        household_id: item.household_id,
+        item_id: item.id,
+        required_item_id: required.id,
+    })
+    .await
+    .unwrap();
 }

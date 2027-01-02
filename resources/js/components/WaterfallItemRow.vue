@@ -47,6 +47,13 @@ const props = defineProps<{
             <UBadge v-else color="warning" icon="i-lucide-triangle-alert" label="No surplus" class="ms-auto shrink-0" />
         </div>
 
+        <ItemFact
+            v-if="props.item.required_by"
+            icon="i-lucide-link-2"
+            :label="`Required by ${props.item.required_by}`"
+            class="max-w-full"
+        />
+
         <UProgress
             :model-value="props.item.funding_percent"
             :color="props.item.funding_percent === 100 ? 'success' : 'primary'"
