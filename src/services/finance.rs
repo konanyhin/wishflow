@@ -143,18 +143,22 @@ pub fn lookup_pair_rate(from: &str, to: &str, usd_rates: &HashMap<String, Decima
 }
 
 pub fn build_rate_map(rows: &[ExchangeRate]) -> RateMap {
-    let mut map = HashMap::new();
-    let fallback = fallback_usd_rates();
-    for (code, per_usd) in &fallback {
-        if code != "USD" {
-            map.insert(("USD".to_string(), code.clone()), per_usd.clone());
+    let mut map: RateMap = rows
+        .iter()
+        .map(|row| {
+            (
+                (row.base_currency.to_uppercase(), row.quote_currency.to_uppercase()),
+                row.rate.clone(),
+            )
+        })
+        .collect();
+
+    // A saved rate wins over the built-in approximation in both directions.
+    for (code, per_usd) in fallback_usd_rates() {
+        let pair = ("USD".to_string(), code.clone());
+        if code != "USD" && !map.contains_key(&pair) && !map.contains_key(&(code, "USD".to_string())) {
+            map.insert(pair, per_usd);
         }
-    }
-    for row in rows {
-        map.insert(
-            (row.base_currency.to_uppercase(), row.quote_currency.to_uppercase()),
-            row.rate.clone(),
-        );
     }
     map
 }

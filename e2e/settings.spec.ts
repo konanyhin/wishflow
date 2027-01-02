@@ -29,6 +29,26 @@ test.describe('Settings — Household & Account', () => {
         await switchHousehold(page, 'Home Sweet Home');
     });
 
+    test('changing the base currency converts the debt', async ({ page }) => {
+        await loginAsDemo(page);
+        await page.goto('/settings');
+        const base = page.getByRole('button', { name: 'Base What is Base currency?', exact: true });
+        const original = (await base.innerText()).slice(0, 3);
+
+        for (const [from, to] of [
+            [original, 'CHF'],
+            ['CHF', original],
+        ]) {
+            await base.click();
+            await page.getByPlaceholder(/search/i).fill(to);
+            await page.getByRole('option', { name: to }).first().click();
+            await page.getByRole('button', { name: 'Save Household' }).click();
+            await expect(
+                page.getByText(new RegExp(`^Debt converted from [\\d.]+ ${from} to [\\d.]+ ${to}$`)).first(),
+            ).toBeVisible();
+        }
+    });
+
     test('Account settings tab shows Profile, Public Gift Wishlist, Password, and 2FA setup', async ({ page }) => {
         await loginAsDemo(page);
         await page.goto('/settings');

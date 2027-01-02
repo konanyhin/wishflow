@@ -1,11 +1,12 @@
 use app::models::{ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistStatus};
-use app::services::finance::refresh_all_households_rates;
+use app::services::finance::{build_rate_map, convert_minor, refresh_all_households_rates};
 use app::services::household::create_household_with_defaults;
 use app::services::product_parser::fetch_url_metadata;
 use laravel::http::client;
 use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::str::Uuid;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -1379,4 +1380,94 @@ async fn undoing_a_purchase_works_after_its_account_changes(app: Application) {
         40_000,
         "25.00 USD should return as 100.00 PLN"
     );
+}
+
+#[laravel::test]
+async fn changing_the_base_currency_converts_household_debt(app: Application) {
+    let owner = register_owner(&app, "Debt Owner", "debt@example.com").await;
+    app.post("/settings/rates")
+        .acting_as(&owner)
+        .json(json!({ "base_currency": "EUR", "quote_currency": "USD", "rate": "1.25", "is_manual": true }))
+        .await
+        .assert_redirect();
+    app.patch("/household/debt")
+        .acting_as(&owner)
+        .json(json!({ "debt_minor": 100_000 }))
+        .await
+        .assert_redirect();
+
+    change_currencies(&app, &owner, "EUR", "USD").await.assert_redirect();
+    assert_eq!(debt().await, ("EUR".to_string(), 80_000));
+
+    change_currencies(&app, &owner, "EUR", "GBP").await.assert_redirect();
+    assert_eq!(
+        debt().await,
+        ("EUR".to_string(), 80_000),
+        "only a new base currency converts debt"
+    );
+
+    change_currencies(&app, &owner, "USD", "EUR").await.assert_redirect();
+    assert_eq!(debt().await, ("USD".to_string(), 100_000));
+}
+
+#[laravel::test]
+async fn changing_the_base_currency_needs_an_exchange_rate(app: Application) {
+    let owner = register_owner(&app, "Rate Owner", "rate@example.com").await;
+    app.patch("/household/debt")
+        .acting_as(&owner)
+        .json(json!({ "debt_minor": 100_000 }))
+        .await
+        .assert_redirect();
+
+    change_currencies(&app, &owner, "ZZZ", "EUR")
+        .await
+        .assert_invalid(&["base_currency"]);
+    assert_eq!(debt().await, ("USD".to_string(), 100_000));
+
+    // A currency the household has not used yet gets a rate first.
+    change_currencies(&app, &owner, "JPY", "EUR").await.assert_redirect();
+    let rate = ExchangeRate::query()
+        .filter(ExchangeRate::base_currency.eq("USD") & ExchangeRate::quote_currency.eq("JPY"))
+        .first()
+        .await
+        .unwrap()
+        .expect("USD to JPY rate should be saved");
+    let (currency, debt_minor) = debt().await;
+    assert_eq!(currency, "JPY");
+    assert_eq!(Decimal::from(debt_minor), (Decimal::from(100_000) * rate.rate).round(0));
+}
+
+async fn change_currencies(app: &Application, owner: &User, base: &str, display: &str) -> TestResponse {
+    app.put("/settings/household")
+        .acting_as(owner)
+        .json(json!({
+            "name": "Main Home",
+            "base_currency": base,
+            "display_currency": display,
+            "secondary_currency": "GBP"
+        }))
+        .await
+}
+
+async fn debt() -> (String, i64) {
+    let household = Household::query()
+        .first()
+        .await
+        .unwrap()
+        .expect("household should exist");
+    (household.base_currency, household.debt_minor)
+}
+
+#[laravel::test]
+async fn household_rates_win_over_built_in_rates_in_both_directions(app: Application) {
+    let owner = register_owner(&app, "Pinned Owner", "pinned@example.com").await;
+    app.post("/settings/rates")
+        .acting_as(&owner)
+        .json(json!({ "base_currency": "EUR", "quote_currency": "USD", "rate": "1.25", "is_manual": true }))
+        .await
+        .assert_redirect();
+
+    let rates = build_rate_map(&ExchangeRate::all().await.unwrap());
+    assert_eq!(convert_minor(8_000, "EUR", "USD", &rates), 10_000);
+    assert_eq!(convert_minor(10_000, "USD", "EUR", &rates), 8_000);
 }
