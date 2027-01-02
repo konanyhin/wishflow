@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     togglePurchased: [item: WishlistItem];
     togglePublic: [item: WishlistItem];
+    toggleArchived: [item: WishlistItem];
     reorder: [item: WishlistItem, direction: 'up' | 'down'];
     edit: [item: WishlistItem];
     delete: [item: WishlistItem];
@@ -35,10 +36,12 @@ const depsTooltip = computed(() =>
 );
 
 const isPurchased = computed(() => props.item.status === 'purchased');
+const isArchived = computed(() => props.item.status === 'archived');
 
 const hasBadges = computed(
     () =>
         props.item.quantity > 1 ||
+        isArchived.value ||
         props.item.is_public ||
         unpurchasedDeps.value.length > 0 ||
         Boolean(props.item.assigned_to_name || props.item.notes),
@@ -59,16 +62,26 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
                 detailsOpen.value = !detailsOpen.value;
             },
         },
-        {
-            label: isPurchased.value ? 'Mark as planned' : 'Mark as purchased',
-            icon: isPurchased.value ? 'i-lucide-undo-2' : 'i-lucide-check',
-            onSelect: () => emit('togglePurchased', props.item),
-        },
-        {
-            label: props.item.is_public ? 'Hide from public wishlist' : 'Show on public wishlist',
-            icon: 'i-lucide-globe',
-            onSelect: () => emit('togglePublic', props.item),
-        },
+        ...(isArchived.value
+            ? [
+                  {
+                      label: 'Restore item',
+                      icon: 'i-lucide-archive-restore',
+                      onSelect: () => emit('toggleArchived', props.item),
+                  },
+              ]
+            : [
+                  {
+                      label: isPurchased.value ? 'Mark as planned' : 'Mark as purchased',
+                      icon: isPurchased.value ? 'i-lucide-undo-2' : 'i-lucide-check',
+                      onSelect: () => emit('togglePurchased', props.item),
+                  },
+                  {
+                      label: props.item.is_public ? 'Hide from public wishlist' : 'Show on public wishlist',
+                      icon: 'i-lucide-globe',
+                      onSelect: () => emit('togglePublic', props.item),
+                  },
+              ]),
         {
             label: 'Edit item',
             icon: 'i-lucide-pencil',
@@ -92,6 +105,15 @@ const menuItems = computed<DropdownMenuItem[][]>(() => [
           ]
         : []),
     [
+        ...(props.item.status === 'planned'
+            ? [
+                  {
+                      label: 'Archive item',
+                      icon: 'i-lucide-archive',
+                      onSelect: () => emit('toggleArchived', props.item),
+                  },
+              ]
+            : []),
         {
             label: 'Delete item',
             icon: 'i-lucide-trash-2',
@@ -109,6 +131,18 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
         <div :id="`item-${props.item.id}`" class="py-4 first:pt-0 last:pb-0">
             <div class="flex items-center gap-2 sm:gap-3">
                 <UButton
+                    v-if="isArchived"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-archive-restore"
+                    :aria-label="`Restore item: ${props.item.name}`"
+                    title="Restore item"
+                    class="shrink-0"
+                    @click="emit('toggleArchived', props.item)"
+                />
+                <UButton
+                    v-else
                     size="sm"
                     :color="isPurchased ? 'success' : 'neutral'"
                     :variant="isPurchased ? 'solid' : 'outline'"
@@ -136,7 +170,11 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             class="min-w-0 flex-1 basis-40 rounded-sm text-left text-base font-medium transition-colors hover:text-primary"
                             :class="[
                                 isPurchased && 'line-through',
-                                props.highlighted ? 'text-primary' : isPurchased ? 'text-muted' : 'text-highlighted',
+                                props.highlighted
+                                    ? 'text-primary'
+                                    : isPurchased || isArchived
+                                      ? 'text-muted'
+                                      : 'text-highlighted',
                                 detailsOpen ? 'wrap-anywhere' : 'truncate',
                             ]"
                             data-item-name
@@ -152,7 +190,8 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                     </div>
 
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <UBadge v-if="props.item.is_public" color="info" icon="i-lucide-globe" label="Public" />
+                        <UBadge v-if="isArchived" color="info" icon="i-lucide-archive" label="Archived" />
+                        <UBadge v-else-if="props.item.is_public" color="info" icon="i-lucide-globe" label="Public" />
                         <UTooltip v-if="unpurchasedDeps.length > 0" :text="depsTooltip">
                             <UBadge
                                 as="button"
@@ -223,7 +262,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                             <div class="min-w-0">
                                 <dt class="text-muted">Visibility</dt>
                                 <dd class="mt-1 font-medium text-highlighted">
-                                    {{ props.item.is_public ? 'Public wishlist' : 'Household only' }}
+                                    {{ props.item.is_public && !isArchived ? 'Public wishlist' : 'Household only' }}
                                 </dd>
                             </div>
                             <div class="min-w-0 max-sm:col-span-2">
@@ -286,6 +325,7 @@ const contextItems = computed<ContextMenuItem[][]>(() => menuItems.value as unkn
                                 @click="emit('edit', props.item)"
                             />
                             <UButton
+                                v-if="!isArchived"
                                 size="sm"
                                 variant="outline"
                                 color="neutral"

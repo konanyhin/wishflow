@@ -1,3 +1,4 @@
+pub mod archived_items;
 pub mod auth;
 pub mod cashflow;
 pub mod dashboard;

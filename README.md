@@ -29,7 +29,7 @@ Try the demo with `test@example.com` / `password`. Built with [Laravel Rust](htt
 ## Features
 
 - **Dashboard**: View your total savings, monthly surplus, and how long it will take to afford your wishlist in priority order. Simulate extra monthly savings, toggle debt payoff, or hide optional goals to see how your timeline changes.
-- **Wishlist**: Group items into must-have and optional lists, and see whether your savings will meet each list's target date. Paste a product URL to pull in its title, price, and image, mark items that require another item first, and deduct purchases from your savings when bought.
+- **Wishlist**: Group items into must-have and optional lists, and see whether your savings will meet each list's target date. Paste a product URL to pull in its title, price, and image, mark items that require another item first, deduct purchases from your savings when bought, and archive items you no longer plan to buy.
 - **Public Gift Lists**: Make individual items public to share a gift list at `/u/<username>` with friends and family.
 - **Cash Flow**: Track recurring income and expenses (weekly, monthly, or yearly) in any currency to calculate your monthly surplus.
 - **Savings**: Track bank accounts, cash, piggy banks, and investments in multiple currencies, and choose which accounts count toward your goals.

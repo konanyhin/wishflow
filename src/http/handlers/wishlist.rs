@@ -777,7 +777,7 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
                 .into_iter()
                 .flatten()
                 .filter_map(|req_id| req_lookup.get(req_id))
-                .filter(|req| req.status != WishlistStatus::Purchased)
+                .filter(|req| req.status == WishlistStatus::Planned)
                 .map(|req| {
                     json!({
                         "id": req.id,

@@ -1807,3 +1807,76 @@ fn currencies_without_a_smaller_unit_use_whole_amounts() {
     assert_eq!(format_amount(150_000, "USD"), "1500.00 USD");
     assert_eq!(format_amount(-5, "USD"), "-0.05 USD");
 }
+
+#[laravel::test]
+async fn items_can_be_archived_and_restored(app: Application) {
+    let owner = register_owner(&app, "Archivist", "archivist@example.com").await;
+    let household = Household::query().first().await.unwrap().unwrap();
+    let lamp = create_item(&app, &owner, "Lamp", 10_000).await;
+    let bulb = create_item(&app, &owner, "Bulb", 500).await;
+    let public_page = format!("/u/{}", owner.username.as_deref().unwrap());
+    require(&lamp, &bulb).await;
+    for item in [&lamp, &bulb] {
+        app.post(format!("/wishlist/items/{}/public", item.id))
+            .acting_as(&owner)
+            .await
+            .assert_redirect();
+    }
+
+    archive(&app, &owner, &bulb).await.assert_redirect();
+    assert_eq!(status(&bulb).await, WishlistStatus::Archived);
+    assert!(has_activity(&household, "Archived \"Bulb\"").await);
+
+    app.get("/dashboard")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("summary.total_wishlist_minor", 10_000)
+        .has_count("summary.waterfall", 1);
+    app.get(&public_page)
+        .await
+        .assert_inertia()
+        .has_count("items", 1)
+        .equals("items.0.name", "Lamp")
+        .has_count("items.0.required_items", 0);
+
+    restore(&app, &owner, &bulb).await.assert_redirect();
+    assert_eq!(status(&bulb).await, WishlistStatus::Planned);
+    assert!(has_activity(&household, "Restored \"Bulb\"").await);
+    app.get(&public_page).await.assert_inertia().has_count("items", 2);
+}
+
+#[laravel::test]
+async fn only_planned_items_of_the_household_can_be_archived(app: Application) {
+    let owner = register_owner(&app, "Item Owner", "item-owner@example.com").await;
+    let account_id = create_account(&app, &owner, "Checking", "USD", 50_000).await;
+    let item = create_item(&app, &owner, "Lamp", 10_000).await;
+    let outsider = User::factory().create().await.unwrap();
+
+    archive(&app, &outsider, &item).await.assert_not_found();
+    restore(&app, &owner, &item).await.assert_not_found();
+    assert_eq!(status(&item).await, WishlistStatus::Planned);
+
+    toggle_purchased(&app, &owner, &item, Some(account_id)).await;
+    archive(&app, &owner, &item).await.assert_not_found();
+    restore(&app, &owner, &item).await.assert_not_found();
+    assert_eq!(status(&item).await, WishlistStatus::Purchased);
+
+    toggle_purchased(&app, &owner, &item, None).await;
+    assert_eq!(balance(account_id).await, 50_000);
+    archive(&app, &owner, &item).await.assert_redirect();
+    restore(&app, &outsider, &item).await.assert_not_found();
+    assert_eq!(status(&item).await, WishlistStatus::Archived);
+}
+
+async fn archive(app: &Application, user: &User, item: &WishlistItem) -> TestResponse {
+    app.post(format!("/wishlist/items/{}/archive", item.id))
+        .acting_as(user)
+        .await
+}
+
+async fn restore(app: &Application, user: &User, item: &WishlistItem) -> TestResponse {
+    app.delete(format!("/wishlist/items/{}/archive", item.id))
+        .acting_as(user)
+        .await
+}

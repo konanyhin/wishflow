@@ -110,7 +110,8 @@ export default defineConfig(({ isSsrBuild }) => ({
                     variants: {
                         size: {
                             // The tabs stand alone, so they are taller than a button: a 32px pill on a 40px track.
-                            md: { trigger: 'px-4 py-1.5', leadingIcon: 'size-4' },
+                            // Less padding on phones lets four tabs fit at 320px.
+                            md: { trigger: 'px-2 py-1.5 sm:px-4', leadingIcon: 'size-4' },
                         },
                     },
                 },

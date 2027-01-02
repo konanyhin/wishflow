@@ -28,7 +28,7 @@ const auth = computed(() => page.props.auth as SharedAuth);
 const baseCurrency = computed(() => auth.value.currentHousehold?.base_currency ?? 'USD');
 
 const search = ref('');
-const statusFilter = ref<'planned' | 'purchased' | 'all'>('planned');
+const statusFilter = ref<WishlistItem['status'] | 'all'>('planned');
 
 // Draggable group order (persisted to database via POST /wishlist/groups/reorder)
 const groupsContainer = useTemplateRef<HTMLElement>('groupsContainer');
@@ -309,6 +309,8 @@ const itemForm = useForm({
 
 const itemSaving = computed(() => itemForm.processing);
 
+const statusSuffixes = { planned: '', purchased: ' (Purchased)', archived: ' (Archived)' };
+
 const prerequisiteOptions = computed(() => {
     const candidates = props.items.filter((i) => i.id !== editingItemId.value);
     return [
@@ -322,7 +324,7 @@ const prerequisiteOptions = computed(() => {
         .map(({ label, items }) => [
             { type: 'label' as const, label, value: '' },
             ...items.map((i) => ({
-                label: i.status === 'purchased' ? `${i.name} (Purchased)` : i.name,
+                label: `${i.name}${statusSuffixes[i.status]}`,
                 value: i.id,
             })),
         ]);
@@ -391,6 +393,12 @@ function openEditItem(item: WishlistItem) {
 
 function togglePublic(item: WishlistItem) {
     router.post(`/wishlist/items/${item.id}/public`, {}, { preserveScroll: true });
+}
+
+function toggleArchived(item: WishlistItem) {
+    const url = `/wishlist/items/${item.id}/archive`;
+    if (item.status === 'archived') router.delete(url, { preserveScroll: true });
+    else router.post(url, {}, { preserveScroll: true });
 }
 
 function markImageBroken(url: string) {
@@ -653,6 +661,7 @@ const savingsOptions = computed(() => [
 const statusTabs = [
     { label: 'Planned', value: 'planned' },
     { label: 'Purchased', value: 'purchased' },
+    { label: 'Archived', value: 'archived' },
     { label: 'All', value: 'all' },
 ];
 
@@ -876,6 +885,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     :base-currency="baseCurrency"
                                     @toggle-purchased="handleTogglePurchased"
                                     @toggle-public="togglePublic"
+                                    @toggle-archived="toggleArchived"
                                     @reorder="reorderItem"
                                     @edit="openEditItem"
                                     @delete="deleteItem"

@@ -25,6 +25,9 @@ function iconForAction(action: string): ActionIcon {
     if (action.includes('purchased')) {
         return { icon: 'i-lucide-circle-check', color: 'success' };
     }
+    if (action === 'item.archived') {
+        return { icon: 'i-lucide-archive', color: 'info' };
+    }
     if (action.includes('deleted') || action.includes('removed')) {
         return { icon: 'i-lucide-trash-2', color: 'error' };
     }

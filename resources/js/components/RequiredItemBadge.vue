@@ -70,6 +70,7 @@ function onCloseAutoFocus(event: Event) {
                         <dt class="shrink-0 text-muted">Status</dt>
                         <dd class="font-medium text-highlighted">
                             <UBadge v-if="props.item.status === 'purchased'" color="success" label="Purchased" />
+                            <UBadge v-else-if="props.item.status === 'archived'" color="info" label="Archived" />
                             <template v-else>Planned</template>
                         </dd>
                     </div>

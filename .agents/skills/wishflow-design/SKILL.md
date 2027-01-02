@@ -54,7 +54,7 @@ A badge shows a status, and its color says which kind. There are no `neutral` ba
 | --- | --- | --- |
 | `success` | Done or going to plan | Funded, Purchased, On track |
 | `secondary` (violet) | Priority | Must Have |
-| `info` | A setting someone chose | Public, Excluded, Manual, Paused |
+| `info` | A setting someone chose | Public, Archived, Excluded, Manual, Paused |
 | `warning` | Needs attention | Requires 1, No surplus, Late |
 
 Badges come first in a line, then facts, then the person.

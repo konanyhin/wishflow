@@ -126,3 +126,32 @@ test('a purchase warns when the account holds too little, and undoing it returns
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText(accountName)).toHaveCount(0);
 });
+
+test('an item can be archived, found in its own tab, and restored', async ({ page }) => {
+    await loginAsDemo(page);
+    await page.goto('/wishlist');
+    await page.getByRole('button', { name: 'Home Office Upgrade', exact: true }).click();
+    const desk = page.getByRole('button', { name: 'Standing Desk Frame', exact: true }).first();
+    const actions = page.getByRole('button', { name: 'Item actions for Standing Desk Frame' });
+
+    await actions.click();
+    await page.getByRole('menuitem', { name: 'Archive item' }).click();
+    await expect(desk).toHaveCount(0);
+
+    // An item that requires it says where it went.
+    await page.getByRole('button', { name: '27" 4K USB-C Monitor', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Standing Desk Frame', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('Archived');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('tab', { name: 'Archived', exact: true }).click();
+    await expect(desk).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Toggle purchased/ })).toHaveCount(0);
+    await actions.click();
+    await expect(page.getByRole('menuitem', { name: 'Mark as purchased' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Restore item' }).click();
+    await expect(desk).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Planned', exact: true }).click();
+    await expect(desk).toBeVisible();
+});

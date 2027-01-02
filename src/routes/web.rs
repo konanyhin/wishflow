@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, cashflow, dashboard, gravatars, passwords, savings, settings, welcome, wishlist};
+use crate::http::handlers::{
+    archived_items, auth, cashflow, dashboard, gravatars, passwords, savings, settings, welcome, wishlist,
+};
 
 pub fn routes(route: &mut Router) {
     // Guest-only routes
@@ -48,6 +50,8 @@ pub fn routes(route: &mut Router) {
         route.put("/wishlist/items/{id}", wishlist::update_item);
         route.post("/wishlist/items/{id}/toggle", wishlist::toggle_purchased);
         route.post("/wishlist/items/{id}/public", wishlist::toggle_public);
+        route.post("/wishlist/items/{id}/archive", archived_items::store);
+        route.delete("/wishlist/items/{id}/archive", archived_items::destroy);
         route.post("/wishlist/items/{id}/reorder", wishlist::reorder_item);
         route.delete("/wishlist/items/{id}", wishlist::destroy_item);
         route
