@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import ItemFact from '@/components/ItemFact.vue';
+import WishlistBundleCard from '@/components/WishlistBundleCard.vue';
 import GuestLayout from '@/layouts/GuestLayout.vue';
+import { groupIntoEntries, type PublicWishlistEntry } from '@/lib/bundles';
 import { formatMinor } from '@/lib/money';
 import type { PublicWishlistItem } from '@/types';
 
@@ -21,32 +23,21 @@ const sortOptions = [
     { label: 'Name: Z → A', value: 'name_desc' },
 ];
 
-const itemTotalSortValue = (item: PublicWishlistItem): number => {
-    if (typeof item.total_base_minor === 'number' && !Number.isNaN(item.total_base_minor)) {
-        return item.total_base_minor;
-    }
-    return item.unit_price_minor * Math.max(1, item.quantity);
-};
-
-const sortedItems = computed<PublicWishlistItem[]>(() => {
-    const list = [...props.items];
-    list.sort((a, b) => {
+const sortedEntries = computed<PublicWishlistEntry[]>(() => {
+    const byName = (a: PublicWishlistEntry, b: PublicWishlistEntry) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    return groupIntoEntries(props.items).sort((a, b) => {
         switch (sortBy.value) {
-            case 'price_asc': {
-                const diff = itemTotalSortValue(a) - itemTotalSortValue(b);
-                return diff !== 0 ? diff : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-            }
-            case 'price_desc': {
-                const diff = itemTotalSortValue(b) - itemTotalSortValue(a);
-                return diff !== 0 ? diff : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-            }
+            case 'price_asc':
+                return a.total_base_minor - b.total_base_minor || byName(a, b);
+            case 'price_desc':
+                return b.total_base_minor - a.total_base_minor || byName(a, b);
             case 'name_asc':
-                return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+                return byName(a, b);
             case 'name_desc':
-                return b.name.localeCompare(a.name, undefined, { sensitivity: 'base' });
+                return byName(b, a);
         }
     });
-    return list;
 });
 
 const selectedItem = ref<PublicWishlistItem | null>(null);
@@ -91,82 +82,84 @@ const openDetails = (item: PublicWishlistItem) => {
             <template v-else>
                 <div class="flex items-center justify-between gap-2">
                     <p class="text-sm text-muted tabular-nums">
-                        {{ sortedItems.length }} {{ sortedItems.length === 1 ? 'gift idea' : 'gift ideas' }}
+                        {{ sortedEntries.length }} {{ sortedEntries.length === 1 ? 'gift idea' : 'gift ideas' }}
                     </p>
                     <USelect v-model="sortBy" :items="sortOptions" class="w-48" aria-label="Sort wishlist items" />
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <UCard
-                        v-for="item in sortedItems"
-                        :key="item.id"
-                        class="flex flex-col"
-                        :ui="{ body: 'flex flex-1 flex-col', footer: 'flex-nowrap' }"
-                    >
-                        <button
-                            type="button"
-                            class="block aspect-[16/10] shrink-0 w-full cursor-pointer rounded-lg outline-primary/25 focus-visible:outline-3"
-                            :aria-label="`View details for ${item.name}`"
-                            @click="openDetails(item)"
+                    <template v-for="{ id, item, bundle } in sortedEntries" :key="id">
+                        <WishlistBundleCard v-if="bundle" :bundle="bundle" />
+                        <UCard
+                            v-else-if="item"
+                            class="flex flex-col"
+                            :ui="{ body: 'flex flex-1 flex-col', footer: 'flex-nowrap' }"
                         >
-                            <UAvatar
-                                :src="item.image_url ?? undefined"
-                                icon="i-lucide-gift"
-                                alt=""
-                                loading="lazy"
-                                class="size-full rounded-lg ring ring-default"
-                                :ui="{ icon: 'size-8' }"
-                            />
-                        </button>
-
-                        <h2
-                            class="mt-4 line-clamp-2 text-lg/7 font-semibold text-highlighted wrap-anywhere"
-                            :title="item.name"
-                        >
-                            {{ item.name }}
-                        </h2>
-
-                        <div class="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2">
-                            <span class="text-base font-semibold text-primary tabular-nums">
-                                {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
-                            </span>
-                            <span v-if="item.quantity > 1" class="text-sm text-muted tabular-nums">
-                                {{ item.quantity }} × {{ formatMinor(item.unit_price_minor, item.currency) }}
-                            </span>
-                        </div>
-
-                        <!-- As tall as one badge, so prices line up across a row of cards. -->
-                        <div class="mt-2 flex sm:min-h-6 items-center gap-3">
-                            <UBadge
-                                v-if="item.required_items?.length"
-                                color="warning"
-                                icon="i-lucide-link-2"
-                                :label="`Requires ${item.required_items.length}`"
-                            />
-                            <ItemFact v-if="item.notes" icon="i-lucide-sticky-note" :label="item.notes" />
-                        </div>
-
-                        <template #footer>
-                            <UButton
-                                v-if="item.url"
-                                :href="item.url"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                variant="soft"
-                                class="flex-1 justify-center"
-                                trailing-icon="i-lucide-external-link"
-                                label="View in Store"
-                            />
-                            <UButton
-                                color="neutral"
-                                variant="outline"
-                                class="flex-1 justify-center"
-                                label="Details"
-                                :aria-label="`Details for ${item.name}`"
+                            <button
+                                type="button"
+                                class="block aspect-[16/10] shrink-0 w-full cursor-pointer rounded-lg outline-primary/25 focus-visible:outline-3"
+                                :aria-label="`View details for ${item.name}`"
                                 @click="openDetails(item)"
-                            />
-                        </template>
-                    </UCard>
+                            >
+                                <UAvatar
+                                    :src="item.image_url ?? undefined"
+                                    icon="i-lucide-gift"
+                                    alt=""
+                                    loading="lazy"
+                                    class="size-full rounded-lg ring ring-default"
+                                    :ui="{ icon: 'size-8' }"
+                                />
+                            </button>
+
+                            <h2
+                                class="mt-4 line-clamp-2 text-lg/7 font-semibold text-highlighted wrap-anywhere"
+                                :title="item.name"
+                            >
+                                {{ item.name }}
+                            </h2>
+
+                            <div class="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2">
+                                <span class="text-base font-semibold text-primary tabular-nums">
+                                    {{ formatMinor(item.unit_price_minor * item.quantity, item.currency) }}
+                                </span>
+                                <span v-if="item.quantity > 1" class="text-sm text-muted tabular-nums">
+                                    {{ item.quantity }} × {{ formatMinor(item.unit_price_minor, item.currency) }}
+                                </span>
+                            </div>
+
+                            <!-- As tall as one badge, so prices line up across a row of cards. -->
+                            <div class="mt-2 flex sm:min-h-6 items-center gap-3">
+                                <UBadge
+                                    v-if="item.required_items?.length"
+                                    color="warning"
+                                    icon="i-lucide-link-2"
+                                    :label="`Requires ${item.required_items.length}`"
+                                />
+                                <ItemFact v-if="item.notes" icon="i-lucide-sticky-note" :label="item.notes" />
+                            </div>
+
+                            <template #footer>
+                                <UButton
+                                    v-if="item.url"
+                                    :href="item.url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    variant="soft"
+                                    class="flex-1 justify-center"
+                                    trailing-icon="i-lucide-external-link"
+                                    label="View in Store"
+                                />
+                                <UButton
+                                    color="neutral"
+                                    variant="outline"
+                                    class="flex-1 justify-center"
+                                    label="Details"
+                                    :aria-label="`Details for ${item.name}`"
+                                    @click="openDetails(item)"
+                                />
+                            </template>
+                        </UCard>
+                    </template>
                 </div>
             </template>
         </UContainer>

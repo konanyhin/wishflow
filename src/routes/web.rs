@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, cashflow, dashboard, passwords, savings, settings, welcome, wishlist};
+use crate::http::handlers::{auth, cashflow, dashboard, gravatars, passwords, savings, settings, welcome, wishlist};
 
 pub fn routes(route: &mut Router) {
     // Guest-only routes
@@ -66,6 +66,9 @@ pub fn routes(route: &mut Router) {
         route.put("/savings/{id}", savings::update_account);
         route.post("/savings/{id}/adjust", savings::adjust_balance);
         route.delete("/savings/{id}", savings::destroy);
+
+        // Profile pictures
+        route.get("/users/{id}/gravatar", gravatars::show);
 
         // Settings, household management, FX rates & 2FA
         route.get("/settings", settings::index);

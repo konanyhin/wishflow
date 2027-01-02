@@ -78,3 +78,19 @@ test('a required item shows where it is and leads to it', async ({ page }) => {
     await expect(popover).toHaveCount(0);
     await expect(page.getByRole('button', { name: '65" OLED TV', exact: true }).first()).toBeFocused();
 });
+
+test('required items are listed by group, with the current group first', async ({ page }) => {
+    await loginAsDemo(page);
+    await page.goto('/wishlist');
+    await page.getByRole('button', { name: 'Add Item' }).first().click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Required Items').click();
+
+    const groups = page.getByRole('listbox').getByRole('group');
+    await expect(groups).toHaveCount(2);
+    await expect(groups.nth(0)).toContainText('Home Office Upgrade');
+    await expect(groups.nth(0).getByRole('option', { name: 'Standing Desk Frame' })).toBeVisible();
+    await expect(groups.nth(1)).toContainText('Other Groups');
+    await expect(groups.nth(1).getByRole('option', { name: '65" OLED TV' })).toBeAttached();
+    await expect(groups.nth(1).getByRole('option', { name: 'Standing Desk Frame' })).toHaveCount(0);
+});

@@ -4,6 +4,7 @@ export interface AuthUser {
     username: string | null;
     email: string;
     avatar_url: string | null;
+    gravatar_url: string;
     has_two_factor: boolean;
 }
 
@@ -22,6 +23,7 @@ export interface HouseholdMember {
     name: string;
     email: string;
     avatar_url: string | null;
+    gravatar_url: string;
     role: 'owner' | 'member';
 }
 
@@ -142,6 +144,7 @@ export interface PublicWishlistItem {
     quantity: number;
     unit_price_minor: number;
     total_base_minor: number;
+    base_currency: string;
     currency: string;
     url: string | null;
     image_url: string | null;

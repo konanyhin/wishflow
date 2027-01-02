@@ -323,6 +323,22 @@ pub async fn seed_demo_data() -> laravel::Result<()> {
     })
     .await?;
 
+    let drawer = create!(WishlistItem {
+        household_id: home.id,
+        group_id: office_group.id,
+        added_by_id: alex.id,
+        assigned_to_id: Some(alex.id),
+        name: "Clamp-On Desk Drawer",
+        quantity: 1,
+        unit_price_minor: 4_900,
+        currency: "USD",
+        url: Some("https://example.com/desk-drawer".to_string()),
+        status: WishlistStatus::Planned,
+        is_public: true,
+        position: 3,
+    })
+    .await?;
+
     create!(WishlistItem {
         household_id: home.id,
         group_id: office_group.id,
@@ -439,6 +455,12 @@ pub async fn seed_demo_data() -> laravel::Result<()> {
     create!(WishlistItemDependency {
         household_id: home.id,
         item_id: monitor.id,
+        required_item_id: desk.id,
+    })
+    .await?;
+    create!(WishlistItemDependency {
+        household_id: home.id,
+        item_id: drawer.id,
         required_item_id: desk.id,
     })
     .await?;

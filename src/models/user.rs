@@ -23,6 +23,13 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+impl User {
+    /// Served by this app, so browsers never contact Gravatar. The version changes with the email address.
+    pub fn gravatar_url(&self) -> String {
+        format!("/users/{}/gravatar?v={}", self.id, self.updated_at.as_second())
+    }
+}
+
 #[factory(User)]
 pub struct UserFactory;
 

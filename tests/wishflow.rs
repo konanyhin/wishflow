@@ -1179,3 +1179,41 @@ async fn daily_rate_refresh_updates_automatic_rates_and_survives_outages(app: Ap
         }
     }
 }
+
+#[laravel::test]
+async fn gravatar_is_served_for_household_members_only(app: Application) {
+    let owner = register_owner(&app, "Owner", "Owner@Example.com").await;
+    let outsider = User::factory().create().await.unwrap();
+    // SHA-256 of "owner@example.com"
+    let http = client::fake()
+        .with(
+            "gravatar.com/avatar/c8cd3c6427301eaf6665bccacd65ddb614527acc843a15463e3faba57124c351*",
+            client::sequence()
+                .push(client::response().header("content-type", "image/png").body("picture"))
+                .push(404)
+                .when_empty(client::failed_connection()),
+        )
+        .prevent_stray_requests();
+
+    let url = owner.gravatar_url();
+    app.get(&url).await.assert_redirect();
+
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png")
+        .assert_header("cache-control", "private, max-age=86400")
+        .assert_see("picture");
+
+    for _ in ["no Gravatar", "Gravatar unreachable"] {
+        app.get(&url).acting_as(&owner).await.assert_not_found();
+    }
+
+    http.assert_sent_count(3);
+    app.get(outsider.gravatar_url())
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    http.assert_sent_count(3);
+}
