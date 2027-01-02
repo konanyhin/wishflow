@@ -31,6 +31,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                         "name": m.user.name,
                         "email": m.user.email,
                         "avatar_url": m.user.avatar_url,
+                        "gravatar_url": m.user.gravatar_url(),
                         "role": m.role,
                     })
                 })
@@ -69,6 +70,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "username": u.username,
                 "email": u.email,
                 "avatar_url": u.avatar_url,
+                "gravatar_url": u.gravatar_url(),
                 "has_two_factor": u.has_two_factor(),
             })
         });

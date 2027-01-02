@@ -8,6 +8,7 @@ import ConfirmModal from '@/components/ConfirmModal.vue';
 import ItemFact from '@/components/ItemFact.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { avatarSrc } from '@/lib/avatar';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import { disclosureButton } from '@/lib/ui';
 import type { SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
@@ -295,14 +296,24 @@ const itemForm = useForm({
 
 const itemSaving = computed(() => itemForm.processing);
 
-const prerequisiteOptions = computed(() =>
-    props.items
-        .filter((i) => i.id !== editingItemId.value)
-        .map((i) => ({
-            label: i.status === 'purchased' ? `${i.name} (Purchased)` : i.name,
-            value: i.id,
-        })),
-);
+const prerequisiteOptions = computed(() => {
+    const candidates = props.items.filter((i) => i.id !== editingItemId.value);
+    return [
+        {
+            label: groupsById.value.get(itemForm.group_id)?.name ?? 'This Group',
+            items: candidates.filter((i) => i.group_id === itemForm.group_id),
+        },
+        { label: 'Other Groups', items: candidates.filter((i) => i.group_id !== itemForm.group_id) },
+    ]
+        .filter(({ items }) => items.length > 0)
+        .map(({ label, items }) => [
+            { type: 'label' as const, label, value: '' },
+            ...items.map((i) => ({
+                label: i.status === 'purchased' ? `${i.name} (Purchased)` : i.name,
+                value: i.id,
+            })),
+        ]);
+});
 
 const visibleCandidateImages = computed(() => {
     const list: string[] = [];
@@ -606,7 +617,7 @@ const memberOptions = computed(() => [
         label: m.name,
         description: m.email,
         value: m.id,
-        avatar: { src: m.avatar_url ?? undefined, alt: m.name },
+        avatar: { src: avatarSrc(m), alt: m.name },
     })),
 ]);
 const assignee = computed(() => auth.value.members.find((m) => m.id === itemForm.assigned_to_id));
@@ -769,7 +780,8 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     class="max-sm:hidden"
                                 />
                             </div>
-                            <span class="text-base font-semibold text-highlighted tabular-nums sm:ms-auto">
+                            <span class="text-base font-semibold text-primary tabular-nums sm:ms-auto">
+                                <span class="me-1 text-sm font-normal text-muted">Total</span>
                                 {{ formatMinor(groupSubtotalMinor(group.id), baseCurrency) }}
                             </span>
                         </div>
@@ -1050,11 +1062,7 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     v-model="itemForm.assigned_to_id"
                                     :items="memberOptions"
                                     :icon="assignee ? undefined : 'i-lucide-users'"
-                                    :avatar="
-                                        assignee
-                                            ? { src: assignee.avatar_url ?? undefined, alt: assignee.name }
-                                            : undefined
-                                    "
+                                    :avatar="assignee ? { src: avatarSrc(assignee), alt: assignee.name } : undefined"
                                     class="w-full"
                                 />
                             </UFormField>

@@ -11,6 +11,7 @@ import CreateHouseholdModal from '@/components/CreateHouseholdModal.vue';
 import CurrencySelect from '@/components/CurrencySelect.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { avatarSrc } from '@/lib/avatar';
 import { CURRENCIES } from '@/lib/money';
 import type { DemoConfig, ExchangeRate, HouseholdMember, SharedAuth } from '@/types';
 
@@ -750,7 +751,12 @@ const currencyFields = [
                     <form id="profile-form" class="space-y-4" @submit.prevent="saveProfile">
                         <div class="flex items-center gap-4">
                             <UAvatar
-                                :src="profileForm.avatar_url || undefined"
+                                :src="
+                                    avatarSrc({
+                                        avatar_url: profileForm.avatar_url,
+                                        gravatar_url: auth.user?.gravatar_url,
+                                    })
+                                "
                                 :alt="profileForm.name || auth.user?.name || 'User'"
                                 size="3xl"
                             />
@@ -783,7 +789,10 @@ const currencyFields = [
                         <p v-if="avatarError || profileForm.errors.avatar_url" role="alert" class="text-sm text-error">
                             {{ avatarError ?? profileForm.errors.avatar_url }}
                         </p>
-                        <p v-else class="text-sm text-muted">PNG, JPG, WebP, or GIF. Cropped to a square.</p>
+                        <p v-else class="text-sm text-muted">
+                            PNG, JPG, WebP, or GIF. Cropped to a square. Without a photo, your Gravatar is used if you
+                            have one.
+                        </p>
 
                         <UFormField label="Display Name" name="name" :error="profileForm.errors.name">
                             <UInput v-model="profileForm.name" class="w-full" required />

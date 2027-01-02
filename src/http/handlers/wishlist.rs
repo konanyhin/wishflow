@@ -681,10 +681,10 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
                 .collect();
 
             let line_minor = i.unit_price_minor.saturating_mul(i64::from(i.quantity.max(1)));
-            let total_base_minor = household_rates
+            let (base_currency, total_base_minor) = household_rates
                 .get(&i.household_id)
-                .map(|(base, rate_map)| convert_minor(line_minor, &i.currency, base, rate_map))
-                .unwrap_or(line_minor);
+                .map(|(base, rate_map)| (base, convert_minor(line_minor, &i.currency, base, rate_map)))
+                .unwrap_or((&i.currency, line_minor));
 
             let dto = json!({
                 "id": i.id,
@@ -692,6 +692,7 @@ pub async fn public_show(Params(username): Params<String>) -> laravel::Result<Pa
                 "quantity": i.quantity,
                 "unit_price_minor": i.unit_price_minor,
                 "total_base_minor": total_base_minor,
+                "base_currency": base_currency,
                 "currency": i.currency,
                 "url": i.url,
                 "image_url": i.image_url,

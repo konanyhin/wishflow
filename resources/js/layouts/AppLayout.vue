@@ -4,6 +4,7 @@ import type { NavigationMenuItem } from '@nuxt/ui';
 import { useClipboard, useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 import HouseholdMenu from '@/components/HouseholdMenu.vue';
+import { avatarSrc } from '@/lib/avatar';
 import type { DemoConfig, SharedAuth } from '@/types';
 
 const props = defineProps<{
@@ -128,7 +129,7 @@ function logout() {
                         <UUser
                             :name="auth.user?.name"
                             :description="auth.user?.email"
-                            :avatar="{ src: auth.user?.avatar_url ?? undefined }"
+                            :avatar="{ src: auth.user ? avatarSrc(auth.user) : undefined }"
                             :class="collapsed ? '' : 'min-w-0 flex-1'"
                             :ui="{ wrapper: collapsed ? 'sr-only' : '' }"
                         />

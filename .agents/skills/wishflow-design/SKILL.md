@@ -38,6 +38,7 @@ Shared looks live in the `ui` theme in `vite.config.ts`, and colors in `resource
 | Navbar, section, and dialog title | `text-lg font-semibold` |
 | Row title | `text-base font-medium` |
 | Amount | `text-base font-semibold tabular-nums` |
+| Total above a list of amounts | The amount classes with `text-primary`, after a muted "Total" label |
 | Secondary text | `text-sm text-muted` |
 | Badges, `sm` buttons, and scale hints | `text-xs` |
 
@@ -65,6 +66,7 @@ Badges come first in a line, then facts, then the person.
 - **List**: rows in a `SectionCard`, never a grid of cards under the stat cards. Use `divide-y divide-default`, with `py-4 first:pt-0 last:pb-0` on each row. Lists that start shortened end with `ShowMoreButton`.
 - **Row actions**: one `i-lucide-ellipsis-vertical` menu at every screen size, labelled `<Kind> actions for <name>`. A row with a single action shows that action instead.
 - **Person**: `HouseholdUser`, which shows the `UUser` avatar, name, and email of a household member. Use `compact` inside rows and small text. In a line of badges, the person comes last. People are round; products and icon tiles are rounded squares. In a select, give each option the same avatar. Never show an email address on a public page.
+- **Bundle** (public wishlist): gifts that need the same listed item share one `WishlistBundleCard`. Its dialog lists each item with its own price and store link.
 - **Link to another item**: a badge that opens a `UPopover` with the item's basic facts and one button that goes to it, as in `RequiredItemBadge`.
 - **Fact** (a date, count, note, category, or type): muted text with an optional icon, `ItemFact`. Never a badge.
 - **Collapse**: a `UButton` with `disclosureButton` from `lib/ui.ts` (a chevron that turns when open) and `UCollapsible` for the content.
