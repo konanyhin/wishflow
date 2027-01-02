@@ -162,14 +162,14 @@ pub async fn resolve_current_household(chosen: &ChosenHousehold, user: &User) ->
         return Household::find_or_fail(id).await;
     }
 
-    first_or_new_household(user, "PLN").await
+    first_or_new_household(user).await
 }
 
-/// The user's oldest household, or a new empty one in `base_currency` if they have none.
-pub async fn first_or_new_household(user: &User, base_currency: &str) -> laravel::Result<Household> {
+/// The user's oldest household, or a new empty one in USD if they have none.
+pub async fn first_or_new_household(user: &User) -> laravel::Result<Household> {
     match user_households(user).await?.into_iter().next() {
         Some(household) => Ok(household),
-        None => create_household_with_defaults(user, "My Household", base_currency).await,
+        None => create_household_with_defaults(user, "My Household", "USD").await,
     }
 }
 

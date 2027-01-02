@@ -315,7 +315,7 @@ pub async fn remove_member(
     .await?;
 
     if let Some(member) = removed {
-        first_or_new_household(&member, &household.base_currency).await?;
+        first_or_new_household(&member).await?;
         record_activity(household.id, user.id, "member.removed", "Removed a household member").await;
         inertia::flash("toast", json!({ "color": "neutral", "title": "Member removed" }))?;
     }
@@ -362,7 +362,7 @@ pub async fn leave_household(
     )
     .await;
 
-    let next = first_or_new_household(&user, &household.base_currency).await?;
+    let next = first_or_new_household(&user).await?;
 
     inertia::flash(
         "toast",

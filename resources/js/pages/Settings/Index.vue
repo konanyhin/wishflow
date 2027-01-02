@@ -176,7 +176,7 @@ function savePassword() {
 // Household: Name & Currencies
 const householdForm = useForm({
     name: household.value?.name ?? '',
-    base_currency: household.value?.base_currency ?? 'PLN',
+    base_currency: household.value?.base_currency ?? 'USD',
     display_currency: household.value?.display_currency ?? 'USD',
     secondary_currency: household.value?.secondary_currency ?? 'UAH',
 });

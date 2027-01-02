@@ -1634,11 +1634,14 @@ async fn members_can_leave_and_switch_to_another_household(app: Application) {
 }
 
 #[laravel::test]
-async fn losing_the_only_household_gives_a_new_one_in_the_same_currency(app: Application) {
+async fn losing_the_only_household_gives_a_new_one_in_usd(app: Application) {
     let owner = register_owner(&app, "Only Owner", "only-owner@example.com").await;
     let shared = Household::query().first().await.unwrap().unwrap();
     let leaver = invite_member(&app, &shared, "Leaver", "leaver@example.com").await;
     let removed = invite_member(&app, &shared, "Removed", "removed@example.com").await;
+    let newcomer = User::factory().create().await.unwrap();
+    change_currencies(&app, &owner, "EUR", "USD").await.assert_redirect();
+    assert_eq!(Household::find_or_fail(shared.id).await.unwrap().base_currency, "EUR");
 
     leave(&app, &leaver, &shared).await.assert_redirect();
     app.delete(format!("/settings/members/{}", removed.id))
@@ -1646,7 +1649,7 @@ async fn losing_the_only_household_gives_a_new_one_in_the_same_currency(app: App
         .await
         .assert_redirect();
 
-    for user in [&leaver, &removed] {
+    for user in [&leaver, &removed, &newcomer] {
         assert_eq!(role(&shared, user).await, None);
         app.get("/settings")
             .acting_as(user)
@@ -1657,7 +1660,7 @@ async fn losing_the_only_household_gives_a_new_one_in_the_same_currency(app: App
             .equals("auth.currentHousehold.base_currency", "USD")
             .has_count("auth.households", 1);
     }
-    assert_eq!(Household::query().count().await.unwrap(), 3);
+    assert_eq!(Household::query().count().await.unwrap(), 4);
 }
 
 #[laravel::test]
