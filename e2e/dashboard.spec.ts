@@ -39,4 +39,35 @@ test.describe('Dashboard & Goal Simulator', () => {
             await expect(page.getByRole('button', { name: /show less/i }).first()).toBeVisible();
         }
     });
+
+    test('an optional item moves up when a must-have item requires it', async ({ page }) => {
+        await loginAsDemo(page);
+        const itemName = `E2E Mount ${Date.now()}`;
+        await page.goto('/wishlist');
+        await page.getByRole('button', { name: 'Add Item' }).first().click();
+        const form = page.getByRole('dialog');
+        await form.getByLabel('Name').fill(itemName);
+        await form.getByLabel('Unit Price').fill('25.00');
+        await form.getByLabel('Required Items').click();
+        await page.getByRole('option', { name: '65" OLED TV' }).click();
+        await page.keyboard.press('Escape');
+        await form.getByRole('button', { name: 'Save' }).click();
+        await expect(form).toHaveCount(0);
+
+        await page.goto('/dashboard');
+        await page.getByRole('switch', { name: /include optional items/i }).click();
+        await expect(page.getByText('Smart Floor Lamp')).toHaveCount(0);
+        await expect(page.getByText(`Required by ${itemName}`)).toBeVisible();
+
+        await page.goto('/wishlist');
+        await page.getByLabel('Search wishlist items').fill(itemName);
+        const actions = page.getByRole('button', { name: `Item actions for ${itemName}` });
+        if (!(await actions.isVisible())) {
+            await page.getByRole('button', { name: 'Home Office Upgrade', exact: true }).click();
+        }
+        await actions.click();
+        await page.getByRole('menuitem', { name: /delete/i }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+        await expect(page.getByText(itemName)).toHaveCount(0);
+    });
 });

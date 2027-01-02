@@ -5,7 +5,9 @@ use laravel::prelude::*;
 use laravel::session::Session;
 use serde_json::json;
 
-use crate::models::{ActivityLog, CashflowItem, ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem};
+use crate::models::{
+    ActivityLog, CashflowItem, ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
+};
 use crate::services::finance::{build_rate_map, compute_dashboard, record_activity};
 use crate::services::household::resolve_current_household;
 
@@ -42,6 +44,11 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         .get()
         .await?;
 
+    let dependencies = WishlistItemDependency::query()
+        .filter(WishlistItemDependency::household_id.eq(household.id))
+        .get()
+        .await?;
+
     let recent_activity = ActivityLog::query()
         .filter(ActivityLog::household_id.eq(household.id))
         .with(ActivityLog::user)
@@ -64,7 +71,15 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         })
         .collect();
 
-    let summary = compute_dashboard(&household, &rate_map, &savings, &cashflows, &groups, &items);
+    let summary = compute_dashboard(
+        &household,
+        &rate_map,
+        &savings,
+        &cashflows,
+        &groups,
+        &items,
+        &dependencies,
+    );
 
     Ok(inertia::render(
         "Dashboard",
