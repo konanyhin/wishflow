@@ -2,17 +2,21 @@
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import ActivityFeed from '@/components/ActivityFeed.vue';
+import ItemFact from '@/components/ItemFact.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import ShowMoreButton from '@/components/ShowMoreButton.vue';
 import StatCard from '@/components/StatCard.vue';
+import TargetStatusBadge from '@/components/TargetStatusBadge.vue';
 import WaterfallItemRow from '@/components/WaterfallItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatMinor, minorToInput, parseToMinor } from '@/lib/money';
-import type { ActivityItem, DashboardSummary, SavingsAccount } from '@/types';
+import { checkTargets, describeTarget, formatTargetDate, localToday, simulateTimeline } from '@/lib/timeline';
+import type { ActivityItem, DashboardSummary, SavingsAccount, WishlistGroup } from '@/types';
 
 const props = defineProps<{
     summary: DashboardSummary;
     savings: SavingsAccount[];
+    groups: WishlistGroup[];
     recentActivity: ActivityItem[];
 }>();
 
@@ -47,34 +51,13 @@ const simMonthlySurplusMinor = computed(
 
 const simDebtMinor = computed(() => (includeDebt.value ? props.summary.debt_minor : 0));
 
-const simWaterfall = computed(() => {
-    const filtered = props.summary.waterfall.filter((item) =>
-        includeOptional.value ? true : item.priority === 'must_have',
-    );
-
-    let remainingSavings = Math.max(0, props.summary.total_saved_minor - simDebtMinor.value);
-    let cumulativeShortfall = Math.max(0, simDebtMinor.value - props.summary.total_saved_minor);
-    const surplus = simMonthlySurplusMinor.value;
-
-    return filtered.map((item) => {
-        const funded = Math.min(remainingSavings, item.total_base_minor);
-        remainingSavings = Math.max(0, remainingSavings - funded);
-        const shortfall = Math.max(0, item.total_base_minor - funded);
-        cumulativeShortfall += shortfall;
-
-        const fundingPercent =
-            item.total_base_minor <= 0 ? 100 : Math.min(100, Math.round((funded * 100) / item.total_base_minor));
-        const etaMonths =
-            shortfall === 0 ? 0 : surplus > 0 ? Math.round((cumulativeShortfall / surplus) * 10) / 10 : null;
-
-        return {
-            ...item,
-            funded_minor: funded,
-            funding_percent: fundingPercent,
-            eta_months: etaMonths,
-        };
-    });
-});
+const simOptions = computed(() => ({
+    includeOptional: includeOptional.value,
+    includeDebt: includeDebt.value,
+    extraMonthlyMinor: Math.round(extraMonthlyInput.value * 100),
+}));
+const simWaterfall = computed(() => simulateTimeline(props.summary, simOptions.value));
+const simTargets = computed(() => checkTargets(props.groups, props.summary, simOptions.value, localToday()));
 
 const simTotalNeededMinor = computed(() => {
     const wishlistTotal = includeOptional.value ? props.summary.total_wishlist_minor : props.summary.must_have_minor;
@@ -235,6 +218,28 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                     </div>
                 </div>
             </div>
+        </SectionCard>
+
+        <SectionCard
+            v-if="simTargets.length > 0"
+            title="Target Dates"
+            description="Whether each group will be affordable by its date"
+        >
+            <ul class="divide-y divide-default">
+                <li v-for="target in simTargets" :key="target.group.id" class="space-y-1 py-4 first:pt-0 last:pb-0">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <p
+                            class="min-w-0 flex-1 basis-40 truncate text-base font-medium text-highlighted"
+                            :title="target.group.name"
+                        >
+                            {{ target.group.name }}
+                        </p>
+                        <ItemFact icon="i-lucide-calendar" :label="formatTargetDate(target.date)" />
+                        <TargetStatusBadge :status="target.status" />
+                    </div>
+                    <p class="text-sm text-muted tabular-nums">{{ describeTarget(target, fmt) }}</p>
+                </li>
+            </ul>
         </SectionCard>
 
         <div class="grid items-start grid-cols-1 gap-6 xl:grid-cols-3">
