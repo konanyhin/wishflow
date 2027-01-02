@@ -6,17 +6,20 @@ import { moveArrayElement, useSortable } from '@vueuse/integrations/useSortable'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import ItemFact from '@/components/ItemFact.vue';
+import TargetStatusBadge from '@/components/TargetStatusBadge.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { avatarSrc } from '@/lib/avatar';
 import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { checkTargets, currentPlan, describeTarget, formatTargetDate, localToday } from '@/lib/timeline';
 import { disclosureButton } from '@/lib/ui';
-import type { SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
+import type { DashboardSummary, SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
 
 const props = defineProps<{
     groups: WishlistGroup[];
     items: WishlistItem[];
     savings: SavingsAccount[];
+    summary: DashboardSummary;
 }>();
 
 const page = usePage();
@@ -153,10 +156,20 @@ const visibleItemCount = computed(() =>
 
 const hasNoMatches = computed(() => search.value.trim().length > 0 && visibleItemCount.value === 0);
 
-const targetDateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+const targetsByGroup = computed(
+    () =>
+        new Map(
+            checkTargets(props.groups, props.summary, currentPlan, localToday()).map((target) => [
+                target.group.id,
+                target,
+            ]),
+        ),
+);
 
-function formatTargetDate(date: string): string {
-    return targetDateFormat.format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
+function targetWarning(groupId: string): string | null {
+    const target = targetsByGroup.value.get(groupId);
+    if (!target || target.status === 'funded' || target.status === 'on_track') return null;
+    return describeTarget(target, (minor) => formatMinor(minor, baseCurrency.value));
 }
 
 function itemCountLabel(groupId: string): string {
@@ -777,9 +790,13 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                     {{ group.name }}
                                 </button>
                             </h2>
-                            <div class="flex shrink-0 items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 lg:shrink-0">
                                 <UBadge v-if="group.priority === 'must_have'" color="secondary" label="Must Have" />
-                                <ItemFact v-else label="Optional" />
+                                <TargetStatusBadge
+                                    v-if="targetsByGroup.get(group.id)"
+                                    :status="targetsByGroup.get(group.id)!.status"
+                                />
+                                <ItemFact v-if="group.priority === 'optional'" label="Optional" />
                                 <ItemFact :label="itemCountLabel(group.id)" />
                                 <ItemFact
                                     v-if="group.target_date"
@@ -825,6 +842,9 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                             </UDropdownMenu>
                         </div>
                     </div>
+                    <p v-if="targetWarning(group.id)" class="mt-2 text-sm text-muted tabular-nums">
+                        {{ targetWarning(group.id) }}
+                    </p>
                 </template>
 
                 <UCollapsible :open="!isGroupCollapsed(group.id)">

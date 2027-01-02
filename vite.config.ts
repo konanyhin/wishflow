@@ -178,7 +178,11 @@ export default defineConfig(({ isSsrBuild }) => ({
                     slots: { wrapper: 'min-w-0', name: 'truncate', description: 'truncate font-normal' },
                 },
                 badge: {
-                    compoundVariants: [{ color: 'warning', variant: 'subtle', class: amberTint }],
+                    compoundVariants: [
+                        { color: 'warning', variant: 'subtle', class: amberTint },
+                        // One shade darker than the theme's success colour, which misses WCAG AA on its own tint.
+                        { color: 'success', variant: 'subtle', class: 'not-dark:text-success-800' },
+                    ],
                     defaultVariants: {
                         variant: 'subtle',
                     },

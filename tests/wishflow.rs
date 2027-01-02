@@ -10,6 +10,7 @@ use laravel::numeric::Decimal;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::civil::Date;
 use serde_json::json;
 
 #[laravel::test]
@@ -1530,4 +1531,29 @@ async fn require(item: &WishlistItem, required: &WishlistItem) {
     })
     .await
     .unwrap();
+}
+
+#[laravel::test]
+async fn the_wishlist_and_dashboard_plan_target_dates_from_the_same_figures(app: Application) {
+    let owner = register_owner(&app, "Target Owner", "target@example.com").await;
+    create_account(&app, &owner, "Vault", "USD", 3_000).await;
+    create_item(&app, &owner, "Desk", 10_000).await;
+    let mut group = WishlistGroup::query().first().await.unwrap().expect("starter group");
+    update!(group {
+        target_date: Some(Date::constant(2027, 3, 1))
+    })
+    .await
+    .unwrap();
+
+    for page in ["/wishlist", "/dashboard"] {
+        app.get(page)
+            .acting_as(&owner)
+            .await
+            .assert_inertia()
+            .equals("groups.0.target_date", "2027-03-01")
+            .equals("summary.total_saved_minor", 3_000)
+            .equals("summary.monthly_surplus_minor", 0)
+            .equals("summary.waterfall.0.group_id", json!(group.id))
+            .equals("summary.waterfall.0.total_base_minor", 10_000);
+    }
 }

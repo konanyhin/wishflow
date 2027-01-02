@@ -12,10 +12,10 @@ use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{
-    ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
+    CashflowItem, ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
     WishlistPriority, WishlistStatus,
 };
-use crate::services::finance::{RateMap, build_rate_map, convert_minor, record_activity};
+use crate::services::finance::{RateMap, build_rate_map, compute_dashboard, convert_minor, record_activity};
 use crate::services::household::{is_household_member, resolve_current_household, user_households};
 use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
@@ -59,7 +59,21 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         .get()
         .await?;
 
+    let cashflows = CashflowItem::query()
+        .filter(CashflowItem::household_id.eq(household.id))
+        .get()
+        .await?;
+
     let rate_map = build_rate_map(&rates);
+    let summary = compute_dashboard(
+        &household,
+        &rate_map,
+        &savings,
+        &cashflows,
+        &groups,
+        &items,
+        &dependencies,
+    );
     let item_dtos: Vec<serde_json::Value> = items
         .iter()
         .map(|i| {
@@ -129,6 +143,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
             items => item_dtos,
             rates,
             savings,
+            summary,
         },
     ))
 }
