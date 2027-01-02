@@ -1441,7 +1441,10 @@ async fn changing_the_base_currency_needs_an_exchange_rate(app: Application) {
     let (currency, debt_minor) = debt().await;
     assert_eq!(currency, "JPY");
     // Yen has no smaller unit, so the debt becomes a whole amount.
-    assert_eq!(Decimal::from(debt_minor), (Decimal::from(100_000) * rate.rate).round(-2));
+    assert_eq!(
+        Decimal::from(debt_minor),
+        (Decimal::from(100_000) * rate.rate).round(-2)
+    );
 }
 
 async fn change_currencies(app: &Application, owner: &User, base: &str, display: &str) -> TestResponse {
