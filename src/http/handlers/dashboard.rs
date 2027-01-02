@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::models::{
     ActivityLog, CashflowItem, ExchangeRate, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
 };
-use crate::services::finance::{build_rate_map, compute_dashboard, record_activity};
+use crate::services::finance::{build_rate_map, compute_dashboard, format_amount, record_activity};
 use crate::services::household::{ChosenHousehold, resolve_current_household};
 
 #[laravel::auth::page(home)]
@@ -116,7 +116,7 @@ pub async fn update_debt(
         household.id,
         user.id,
         "household.debt_updated",
-        format!("Updated credit/debt to {:.2} {}", form.debt_minor as f64 / 100.0, base),
+        format!("Updated credit/debt to {}", format_amount(form.debt_minor, &base)),
     )
     .await;
 

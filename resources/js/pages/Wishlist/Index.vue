@@ -10,7 +10,7 @@ import TargetStatusBadge from '@/components/TargetStatusBadge.vue';
 import WishlistItemRow from '@/components/WishlistItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { avatarSrc } from '@/lib/avatar';
-import { CURRENCIES, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { CURRENCIES, amountInputProps, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import { checkTargets, currentPlan, describeTarget, formatTargetDate, localToday } from '@/lib/timeline';
 import { disclosureButton } from '@/lib/ui';
 import type { DashboardSummary, SavingsAccount, SharedAuth, WishlistGroup, WishlistItem } from '@/types';
@@ -383,7 +383,7 @@ function openEditItem(item: WishlistItem) {
     itemForm.is_public = item.is_public;
     itemForm.notes = item.notes ?? '';
     itemForm.required_item_ids = [...(item.required_item_ids ?? [])];
-    priceInput.value = minorToInput(item.unit_price_minor);
+    priceInput.value = minorToInput(item.unit_price_minor, item.currency);
     candidateImages.value = item.image_url ? [item.image_url] : [];
     brokenImages.value = {};
     itemModalOpen.value = true;
@@ -472,17 +472,17 @@ async function autofillFromUrl(mode: AutofillMode = 'all') {
             }
 
             const currentPriceMinor = parseToMinor(priceInput.value);
-            if (meta.price_minor && meta.price_minor > 0 && (mode === 'all' || currentPriceMinor === 0)) {
-                priceInput.value = minorToInput(meta.price_minor);
-                filledParts.push('price');
-            }
-
             if (
                 meta.currency &&
                 householdCurrencies.value.includes(meta.currency) &&
                 (mode === 'all' || currentPriceMinor === 0)
             ) {
                 itemForm.currency = meta.currency;
+            }
+
+            if (meta.price_minor && meta.price_minor > 0 && (mode === 'all' || currentPriceMinor === 0)) {
+                priceInput.value = minorToInput(meta.price_minor, itemForm.currency);
+                filledParts.push('price');
             }
         }
 
@@ -972,9 +972,8 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                                 <UInput
                                     v-model="priceInput"
                                     type="number"
-                                    step="0.01"
+                                    v-bind="amountInputProps(itemForm.currency, itemForm.unit_price_minor)"
                                     min="0"
-                                    placeholder="0.00"
                                     class="w-full"
                                     required
                                 />

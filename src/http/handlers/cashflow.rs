@@ -6,7 +6,9 @@ use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::models::{CashflowFrequency, CashflowItem, CashflowKind, ExchangeRate, User};
-use crate::services::finance::{build_rate_map, convert_minor, normalize_to_monthly_minor, record_activity};
+use crate::services::finance::{
+    build_rate_map, convert_minor, format_amount, normalize_to_monthly_minor, record_activity,
+};
 use crate::services::household::{ChosenHousehold, resolve_current_household};
 
 pub async fn index(Authenticated(user): Authenticated<User>, chosen: ChosenHousehold) -> laravel::Result<Page> {
@@ -117,15 +119,14 @@ pub async fn store(
         user.id,
         "cashflow.created",
         format!(
-            "Added {} \"{}\" ({:.2} {})",
+            "Added {} \"{}\" ({})",
             if item.kind == CashflowKind::Income {
                 "income"
             } else {
                 "expense"
             },
             item.name,
-            item.amount_minor as f64 / 100.0,
-            item.currency
+            format_amount(item.amount_minor, &item.currency)
         ),
     )
     .await;

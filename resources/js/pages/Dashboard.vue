@@ -9,7 +9,7 @@ import StatCard from '@/components/StatCard.vue';
 import TargetStatusBadge from '@/components/TargetStatusBadge.vue';
 import WaterfallItemRow from '@/components/WaterfallItemRow.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { formatMinor, minorToInput, parseToMinor } from '@/lib/money';
+import { amountInputProps, formatMinor, minorToInput, parseToMinor } from '@/lib/money';
 import { checkTargets, describeTarget, formatTargetDate, localToday, simulateTimeline } from '@/lib/timeline';
 import type { ActivityItem, DashboardSummary, SavingsAccount, WishlistGroup } from '@/types';
 
@@ -73,12 +73,12 @@ const simMonthsToGoal = computed(() => {
 });
 
 const debtModalOpen = ref(false);
-const debtInput = ref(minorToInput(props.summary.debt_minor));
+const debtInput = ref(minorToInput(props.summary.debt_minor, props.summary.base_currency));
 const debtForm = useForm({ debt_minor: props.summary.debt_minor });
 
 function openDebtModal() {
     debtForm.clearErrors();
-    debtInput.value = minorToInput(props.summary.debt_minor);
+    debtInput.value = minorToInput(props.summary.debt_minor, props.summary.base_currency);
     debtModalOpen.value = true;
 }
 
@@ -301,9 +301,8 @@ const hiddenWaterfallCount = computed(() => Math.max(0, simWaterfall.value.lengt
                         <UInput
                             v-model="debtInput"
                             type="number"
-                            step="0.01"
+                            v-bind="amountInputProps(props.summary.base_currency, props.summary.debt_minor)"
                             min="0"
-                            placeholder="0.00"
                             class="w-full"
                         />
                     </UFormField>
