@@ -3,7 +3,7 @@ use app::models::{
     WishlistItem, WishlistItemDependency, WishlistStatus,
 };
 use app::services::finance::{build_rate_map, convert_minor, refresh_all_households_rates};
-use app::services::household::create_household_with_defaults;
+use app::services::household::{HOUSEHOLD_COOKIE, create_household_with_defaults};
 use app::services::product_parser::fetch_url_metadata;
 use laravel::http::client;
 use laravel::model::{create, update};
@@ -13,6 +13,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::json;
+use tokio::sync::Notify;
 
 #[laravel::test]
 async fn guests_see_landing_and_are_redirected_from_dashboard(app: Application) {
@@ -1694,4 +1695,89 @@ async fn only_an_owner_can_choose_a_new_owner_from_the_members(app: Application)
 
     assert_eq!(role(&household, &owner).await, Some(HouseholdRole::Owner));
     assert_eq!(role(&household, &member).await, Some(HouseholdRole::Member));
+}
+
+#[laravel::test]
+async fn only_switching_changes_the_chosen_household(app: Application) {
+    let user = register_owner(&app, "Switcher", "switcher@example.com").await;
+    let first = Household::query().first().await.unwrap().unwrap();
+    let second = create_household_with_defaults(&user, "Second Home", "USD")
+        .await
+        .unwrap();
+    let other = User::factory().create().await.unwrap();
+    let private = create_household_with_defaults(&other, "Private", "USD").await.unwrap();
+
+    let switched = app
+        .post("/settings/households/switch")
+        .acting_as(&user)
+        .json(json!({ "household_id": second.id }))
+        .await;
+    switched.assert_cookie(HOUSEHOLD_COOKIE, &second.id.to_string());
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_cookies_from(&switched)
+        .await
+        .assert_cookie_missing(HOUSEHOLD_COOKIE)
+        .assert_inertia()
+        .equals("auth.currentHousehold.id", json!(second.id));
+
+    for cookie in [private.id.to_string(), "not-an-id".to_string()] {
+        app.get("/dashboard")
+            .acting_as(&user)
+            .cookie(HOUSEHOLD_COOKIE, cookie)
+            .await
+            .assert_inertia()
+            .equals("auth.currentHousehold.id", json!(first.id));
+    }
+
+    app.post("/logout")
+        .acting_as(&user)
+        .await
+        .assert_cookie_expired(HOUSEHOLD_COOKIE);
+}
+
+static SLOW_REQUEST_STARTED: Notify = Notify::const_new();
+static SLOW_REQUEST_MAY_END: Notify = Notify::const_new();
+
+fn app_with_a_slow_route() -> Application {
+    app::testing::configure()
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/slow", async || {
+                    SLOW_REQUEST_STARTED.notify_one();
+                    SLOW_REQUEST_MAY_END.notified().await;
+                    "done"
+                });
+            });
+        })
+        .create()
+}
+
+#[laravel::test(app = app_with_a_slow_route)]
+async fn a_slow_request_does_not_undo_a_household_switch(app: Application) {
+    let user = register_owner(&app, "Quick Switcher", "quick@example.com").await;
+    let second = create_household_with_defaults(&user, "Second Home", "USD")
+        .await
+        .unwrap();
+    let page = app.get("/dashboard").acting_as(&user).await;
+
+    let (_, switched) = tokio::join!(app.get("/slow").acting_as(&user).with_cookies_from(&page), async {
+        SLOW_REQUEST_STARTED.notified().await;
+        let switched = app
+            .post("/settings/households/switch")
+            .acting_as(&user)
+            .with_cookies_from(&page)
+            .json(json!({ "household_id": second.id }))
+            .await;
+        SLOW_REQUEST_MAY_END.notify_one();
+        switched
+    });
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .with_cookies_from(&switched)
+        .await
+        .assert_inertia()
+        .equals("auth.currentHousehold.id", json!(second.id));
 }

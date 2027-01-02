@@ -13,8 +13,6 @@ export async function loginAsDemo(page: Page, email = DEMO_EMAIL) {
 }
 
 export async function switchHousehold(page: Page, householdName: string) {
-    // A profile picture request still running would save the old session again and undo the switch.
-    await page.waitForLoadState('networkidle');
     const switcher = page.getByRole('button', { name: /Home Sweet Home|Japan Trip 2027|Maya's Studio/ }).first();
     await switcher.click();
     await page.getByRole('menuitemcheckbox', { name: householdName }).click();

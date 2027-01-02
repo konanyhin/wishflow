@@ -5,7 +5,6 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
@@ -16,11 +15,11 @@ use crate::models::{
     WishlistPriority, WishlistStatus,
 };
 use crate::services::finance::{RateMap, build_rate_map, compute_dashboard, convert_minor, record_activity};
-use crate::services::household::{is_household_member, resolve_current_household, user_households};
+use crate::services::household::{ChosenHousehold, is_household_member, resolve_current_household, user_households};
 use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
-pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
-    let household = resolve_current_household(&session, &user).await?;
+pub async fn index(Authenticated(user): Authenticated<User>, chosen: ChosenHousehold) -> laravel::Result<Page> {
+    let household = resolve_current_household(&chosen, &user).await?;
 
     let groups = WishlistGroup::query()
         .filter(WishlistGroup::household_id.eq(household.id))
@@ -159,10 +158,10 @@ pub struct StoreGroupForm {
 
 pub async fn store_group(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<StoreGroupForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let max_pos = WishlistGroup::query()
         .filter(WishlistGroup::household_id.eq(household.id))
         .max(WishlistGroup::position)
@@ -201,11 +200,11 @@ pub struct UpdateGroupForm {
 
 pub async fn update_group(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
     Valid(form): Valid<UpdateGroupForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let mut group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(id) & WishlistGroup::household_id.eq(household.id))
         .first_or_fail()
@@ -224,10 +223,10 @@ pub async fn update_group(
 
 pub async fn destroy_group(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(id) & WishlistGroup::household_id.eq(household.id))
         .first_or_fail()
@@ -255,10 +254,10 @@ pub struct ReorderGroupsForm {
 
 pub async fn reorder_groups(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<ReorderGroupsForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let existing = WishlistGroup::query()
         .filter(WishlistGroup::household_id.eq(household.id))
         .order_by(WishlistGroup::position.asc())
@@ -325,7 +324,7 @@ fn sanitize_optional_http_url(raw: Option<String>) -> Result<Option<String>, &'s
 
 pub async fn store_item(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<StoreItemForm>,
 ) -> laravel::Result<Redirect> {
     let safe_url = match sanitize_optional_http_url(form.url) {
@@ -337,7 +336,7 @@ pub async fn store_item(
         Err(msg) => invalid!(image_url => msg),
     };
 
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
         .first_or_fail()
@@ -417,7 +416,7 @@ pub struct UpdateItemForm {
 
 pub async fn update_item(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
     Valid(form): Valid<UpdateItemForm>,
 ) -> laravel::Result<Redirect> {
@@ -430,7 +429,7 @@ pub async fn update_item(
         Err(msg) => invalid!(image_url => msg),
     };
 
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let _group = WishlistGroup::query()
         .filter(WishlistGroup::id.eq(form.group_id) & WishlistGroup::household_id.eq(household.id))
         .first_or_fail()
@@ -479,11 +478,11 @@ pub struct TogglePurchasedForm {
 
 pub async fn toggle_purchased(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
     Valid(form): Valid<TogglePurchasedForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let (item, refund) = db::transaction(async |_| {
         let mut item = WishlistItem::query()
             .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
@@ -613,10 +612,10 @@ async fn household_rate_map(household_id: Uuid) -> laravel::Result<RateMap> {
 
 pub async fn destroy_item(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let item = WishlistItem::query()
         .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
         .first_or_fail()
@@ -638,11 +637,11 @@ pub struct ReorderItemForm {
 
 pub async fn reorder_item(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
     Valid(form): Valid<ReorderItemForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let item = WishlistItem::query()
         .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
         .first_or_fail()
@@ -687,10 +686,10 @@ pub async fn fetch_url_meta(Valid(form): Valid<FetchUrlMetaForm>) -> Json<UrlMet
 
 pub async fn toggle_public(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let mut item = WishlistItem::query()
         .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
         .first_or_fail()

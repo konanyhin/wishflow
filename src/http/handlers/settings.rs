@@ -8,7 +8,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
-use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::json;
@@ -18,17 +17,17 @@ use crate::services::finance::{
     build_rate_map, convert_minor, get_cached_usd_rates, lookup_pair_rate, record_activity, refresh_household_rates,
 };
 use crate::services::household::{
-    SESSION_HOUSEHOLD_KEY, create_household_with_defaults, find_membership, first_or_new_household,
-    generate_invite_code, lock_household, resolve_current_household,
+    ChosenHousehold, create_household_with_defaults, find_membership, first_or_new_household, generate_invite_code,
+    lock_household, resolve_current_household,
 };
 use crate::services::password_reset::create_reset_link;
 
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     two_factor: TwoFactor<User>,
-    session: Session,
+    chosen: ChosenHousehold,
 ) -> laravel::Result<Page> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
 
     let rates = ExchangeRate::query()
         .filter(ExchangeRate::household_id.eq(household.id))
@@ -74,10 +73,10 @@ pub struct UpdateHouseholdForm {
 
 pub async fn update_household(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<UpdateHouseholdForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     let base = form.base_currency.trim().to_ascii_uppercase();
@@ -197,9 +196,9 @@ async fn ensure_rate(
 
 pub async fn regenerate_invite(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
 ) -> laravel::Result<Redirect> {
-    let mut household = resolve_current_household(&session, &user).await?;
+    let mut household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     update!(household {
@@ -225,13 +224,11 @@ pub struct CreateHouseholdForm {
 
 pub async fn create_household(
     Authenticated(user): Authenticated<User>,
-    session: Session,
     Valid(form): Valid<CreateHouseholdForm>,
 ) -> laravel::Result<Redirect> {
     let household = create_household_with_defaults(&user, form.name.trim(), &form.base_currency).await?;
-    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
     inertia::flash("toast", json!({ "color": "success", "title": "Household created" }))?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().with_cookie(ChosenHousehold::remember(household.id)))
 }
 
 #[laravel::input]
@@ -242,23 +239,20 @@ pub struct SwitchHouseholdForm {
 
 pub async fn switch_household(
     Authenticated(user): Authenticated<User>,
-    session: Session,
     Valid(form): Valid<SwitchHouseholdForm>,
 ) -> laravel::Result<Redirect> {
     let household = Household::find_or_fail(form.household_id).await?;
     user.authorize(HouseholdPolicy::view, &household).await?;
 
-    session.put(SESSION_HOUSEHOLD_KEY, household.id.to_string());
     inertia::flash(
         "toast",
         json!({ "color": "success", "title": format!("Switched to {}", household.name) }),
     )?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().with_cookie(ChosenHousehold::remember(household.id)))
 }
 
 pub async fn destroy_household(
     Authenticated(user): Authenticated<User>,
-    session: Session,
     Params(household_id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
     let household = Household::find_or_fail(household_id).await?;
@@ -270,7 +264,7 @@ pub async fn destroy_household(
         .get()
         .await?;
 
-    if memberships.len() <= 1 {
+    let Some(next) = memberships.iter().find(|m| m.household_id != household.id) else {
         inertia::flash(
             "toast",
             json!({
@@ -280,33 +274,24 @@ pub async fn destroy_household(
             }),
         )?;
         return Ok(Redirect::back());
-    }
-
-    let next_household_id = memberships
-        .iter()
-        .find(|m| m.household_id != household.id)
-        .map(|m| m.household_id);
+    };
 
     let deleted_name = household.name.clone();
     household.delete().await?;
-
-    if let Some(next_id) = next_household_id {
-        session.put(SESSION_HOUSEHOLD_KEY, next_id.to_string());
-    }
 
     inertia::flash(
         "toast",
         json!({ "color": "neutral", "title": format!("Deleted household \"{deleted_name}\"") }),
     )?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().with_cookie(ChosenHousehold::remember(next.household_id)))
 }
 
 pub async fn remove_member(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(member_user_id): Params<u64>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     if member_user_id == user.id {
@@ -340,7 +325,6 @@ pub async fn remove_member(
 
 pub async fn leave_household(
     Authenticated(user): Authenticated<User>,
-    session: Session,
     Params(household_id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
     let household = Household::find_or_fail(household_id).await?;
@@ -379,7 +363,6 @@ pub async fn leave_household(
     .await;
 
     let next = first_or_new_household(&user, &household.base_currency).await?;
-    session.put(SESSION_HOUSEHOLD_KEY, next.id.to_string());
 
     inertia::flash(
         "toast",
@@ -389,7 +372,7 @@ pub async fn leave_household(
             "description": format!("You are now in {}.", next.name),
         }),
     )?;
-    Ok(Redirect::back())
+    Ok(Redirect::back().with_cookie(ChosenHousehold::remember(next.id)))
 }
 
 #[laravel::input]
@@ -446,14 +429,14 @@ pub async fn transfer_ownership(
 
 pub async fn create_member_reset_link(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(member_user_id): Params<u64>,
 ) -> laravel::Result<Redirect> {
     if crate::services::demo::is_demo_mode() {
         return demo_blocked_toast("Password resets are disabled in demo mode");
     }
 
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     let Some(membership) = HouseholdMember::query()
@@ -496,10 +479,10 @@ pub struct UpsertRateForm {
 
 pub async fn upsert_rate(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<UpsertRateForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
     let Ok(parsed_rate) = Decimal::from_str(form.rate.trim()) else {
         invalid!(rate => "Enter a valid positive number");
@@ -544,8 +527,11 @@ pub async fn upsert_rate(
     Ok(Redirect::back())
 }
 
-pub async fn refresh_rates(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+pub async fn refresh_rates(
+    Authenticated(user): Authenticated<User>,
+    chosen: ChosenHousehold,
+) -> laravel::Result<Redirect> {
+    let household = resolve_current_household(&chosen, &user).await?;
     let count = refresh_household_rates(household.id).await?;
 
     let (color, title) = if count > 0 {
@@ -570,10 +556,10 @@ pub struct AddCurrencyForm {
 
 pub async fn add_currency(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<AddCurrencyForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     let code = form.currency.trim().to_ascii_uppercase();
@@ -631,10 +617,10 @@ pub async fn add_currency(
 
 pub async fn destroy_rate(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(rate_id): Params<u64>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     user.authorize(HouseholdPolicy::manage, &household).await?;
 
     if let Some(rate) = ExchangeRate::query()

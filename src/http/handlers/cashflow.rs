@@ -2,16 +2,15 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::session::Session;
 use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::models::{CashflowFrequency, CashflowItem, CashflowKind, ExchangeRate, User};
 use crate::services::finance::{build_rate_map, convert_minor, normalize_to_monthly_minor, record_activity};
-use crate::services::household::resolve_current_household;
+use crate::services::household::{ChosenHousehold, resolve_current_household};
 
-pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Page> {
-    let household = resolve_current_household(&session, &user).await?;
+pub async fn index(Authenticated(user): Authenticated<User>, chosen: ChosenHousehold) -> laravel::Result<Page> {
+    let household = resolve_current_household(&chosen, &user).await?;
 
     let items = CashflowItem::query()
         .filter(CashflowItem::household_id.eq(household.id))
@@ -94,10 +93,10 @@ pub struct CashflowForm {
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Valid(form): Valid<CashflowForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
 
     let item = create!(CashflowItem {
         household_id: household.id,
@@ -137,11 +136,11 @@ pub async fn store(
 
 pub async fn update_item(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
     Valid(form): Valid<CashflowForm>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let mut item = CashflowItem::query()
         .filter(CashflowItem::id.eq(id) & CashflowItem::household_id.eq(household.id))
         .first_or_fail()
@@ -168,10 +167,10 @@ pub async fn update_item(
 
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<Uuid>,
 ) -> laravel::Result<Redirect> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     let item = CashflowItem::query()
         .filter(CashflowItem::id.eq(id) & CashflowItem::household_id.eq(household.id))
         .first_or_fail()

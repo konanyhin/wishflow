@@ -1,18 +1,17 @@
 use laravel::auth::Authenticated;
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
-use laravel::session::Session;
 
 use crate::models::User;
 use crate::services::gravatar::fetch_gravatar;
-use crate::services::household::{is_household_member, resolve_current_household};
+use crate::services::household::{ChosenHousehold, is_household_member, resolve_current_household};
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
-    session: Session,
+    chosen: ChosenHousehold,
     Params(id): Params<u64>,
 ) -> laravel::Result<Response> {
-    let household = resolve_current_household(&session, &user).await?;
+    let household = resolve_current_household(&chosen, &user).await?;
     if !is_household_member(household.id, id).await? {
         return Err(laravel::abort(404));
     }

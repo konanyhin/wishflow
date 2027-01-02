@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::models::{ExchangeRate, HouseholdMember, User};
 use crate::services::finance::available_currencies;
-use crate::services::household::{resolve_current_household, user_households};
+use crate::services::household::{ChosenHousehold, resolve_current_household, user_households};
 
 pub struct HandleInertiaRequests;
 
@@ -15,8 +15,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
 
         let (current_household, households, members, household_currencies, all_currencies) = if let Some(ref u) = user {
-            let session = request.session()?;
-            let current = resolve_current_household(session, u).await?;
+            let current = resolve_current_household(&ChosenHousehold::from_request(request), u).await?;
             let all = user_households(u).await?;
             let member_rows = HouseholdMember::query()
                 .filter(HouseholdMember::household_id.eq(current.id))
