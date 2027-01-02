@@ -132,6 +132,8 @@ Keep a copy of `.env` with the backup, because it holds your `APP_KEY`.
 
 Wishflow fetches exchange rates from `open.er-api.com` every day. When you paste a product URL, your server also requests that page to read its details.
 
+For household members without an uploaded photo, your server asks `gravatar.com` for a picture, using a SHA-256 hash of their email address. Their browsers never contact Gravatar. If you block the host, Wishflow shows their initials instead.
+
 ### Forgotten passwords
 
 > [!NOTE]
