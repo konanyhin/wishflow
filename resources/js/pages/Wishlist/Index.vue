@@ -555,6 +555,14 @@ const deductAccountId = ref<string>('none');
 const purchaseBlockers = computed(() =>
     (purchaseTarget.value?.required_items ?? []).filter((req) => req.status !== 'purchased'),
 );
+const deductAccount = computed(() => props.savings.find((s) => s.id === deductAccountId.value));
+const accountHoldsTooLittle = computed(() => {
+    const item = purchaseTarget.value;
+    const account = deductAccount.value;
+    if (!item || !account) return false;
+    if (item.currency === account.currency) return item.unit_price_minor * item.quantity > account.balance_minor;
+    return item.total_base_minor > (account.base_minor ?? 0);
+});
 
 function handleTogglePurchased(item: WishlistItem) {
     if (item.status === 'purchased') {
@@ -1132,6 +1140,18 @@ function groupMenuItems(group: WishlistGroup): DropdownMenuItem[][] {
                     <UFormField label="Deduct From Savings" hint="Optional" name="savings_account_id">
                         <USelect v-model="deductAccountId" :items="savingsOptions" class="w-full" />
                     </UFormField>
+                    <UAlert
+                        v-if="deductAccount && accountHoldsTooLittle"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-triangle-alert"
+                        title="Not enough in this account"
+                        :description="
+                            deductAccount.balance_minor > 0
+                                ? `Only ${formatMinor(deductAccount.balance_minor, deductAccount.currency)} will be deducted, and the balance will drop to zero.`
+                                : 'Nothing will be deducted, because this account is empty.'
+                        "
+                    />
                 </div>
             </template>
             <template #footer>

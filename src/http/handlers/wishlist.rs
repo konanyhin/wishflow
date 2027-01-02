@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::auth::Authenticated;
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -14,7 +15,7 @@ use crate::models::{
     ExchangeRate, Household, SavingsAccount, User, WishlistGroup, WishlistItem, WishlistItemDependency,
     WishlistPriority, WishlistStatus,
 };
-use crate::services::finance::{build_rate_map, convert_minor, record_activity};
+use crate::services::finance::{RateMap, build_rate_map, convert_minor, record_activity};
 use crate::services::household::{is_household_member, resolve_current_household, user_households};
 use crate::services::product_parser::{UrlMetadata, fetch_url_metadata};
 
@@ -97,6 +98,26 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
                 "assigned_to_name": i.assigned_to.as_ref().map(|u| u.name.as_str()),
                 "required_item_ids": req_ids,
                 "required_items": req_items,
+            })
+        })
+        .collect();
+
+    let savings: Vec<serde_json::Value> = savings
+        .iter()
+        .map(|account| {
+            json!({
+                "id": account.id,
+                "name": account.name,
+                "currency": account.currency,
+                "balance_minor": account.balance_minor,
+                "account_type": account.account_type,
+                "include_in_total": account.include_in_total,
+                "base_minor": convert_minor(
+                    account.balance_minor,
+                    &account.currency,
+                    &household.base_currency,
+                    &rate_map,
+                ),
             })
         })
         .collect();
@@ -448,59 +469,131 @@ pub async fn toggle_purchased(
     Valid(form): Valid<TogglePurchasedForm>,
 ) -> laravel::Result<Redirect> {
     let household = resolve_current_household(&session, &user).await?;
-    let mut item = WishlistItem::query()
-        .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
-        .first_or_fail()
-        .await?;
+    let (item, refund) = db::transaction(async |_| {
+        let mut item = WishlistItem::query()
+            .filter(WishlistItem::id.eq(id) & WishlistItem::household_id.eq(household.id))
+            .lock_for_update()
+            .first_or_fail()
+            .await?;
 
-    if item.status == WishlistStatus::Purchased {
-        update!(item {
-            status: WishlistStatus::Planned,
-            purchased_at: None::<laravel::time::Timestamp>,
-        })
-        .await?;
-        record_activity(
-            household.id,
-            user.id,
+        let refund = if item.status == WishlistStatus::Purchased {
+            undo_purchase(&mut item).await?
+        } else {
+            purchase(&mut item, form.savings_account_id).await?;
+            None
+        };
+
+        Ok((item, refund))
+    })
+    .await?;
+
+    let (action, summary) = match (item.status, &refund) {
+        (WishlistStatus::Purchased, _) => ("item.purchased", format!("Purchased \"{}\"", item.name)),
+        (_, Some(refund)) => (
             "item.unpurchased",
-            format!("Moved \"{}\" back to planned", item.name),
-        )
-        .await;
-    } else {
-        update!(item {
-            status: WishlistStatus::Purchased,
-            purchased_at: Some(laravel::now()),
-        })
-        .await?;
+            format!("Moved \"{}\" back to planned and returned {refund}", item.name),
+        ),
+        (_, None) => ("item.unpurchased", format!("Moved \"{}\" back to planned", item.name)),
+    };
+    record_activity(household.id, user.id, action, summary).await;
 
-        if let Some(account_id) = form.savings_account_id
-            && let Some(mut acc) = SavingsAccount::query()
-                .filter(SavingsAccount::id.eq(account_id) & SavingsAccount::household_id.eq(household.id))
-                .first()
-                .await?
-        {
-            let rates = ExchangeRate::query()
-                .filter(ExchangeRate::household_id.eq(household.id))
-                .get()
-                .await?;
-            let rate_map = build_rate_map(&rates);
-            let total_item_minor = item.unit_price_minor.saturating_mul(i64::from(item.quantity.max(1)));
-            let deduct = convert_minor(total_item_minor, &item.currency, &acc.currency, &rate_map);
-            let new_bal = (acc.balance_minor - deduct).max(0);
-            update!(acc { balance_minor: new_bal }).await?;
-        }
+    inertia::flash(
+        "toast",
+        json!({
+            "color": "success",
+            "title": "Status updated",
+            "description": refund.map(|refund| format!("Returned {refund}")),
+        }),
+    )?;
+    Ok(Redirect::back())
+}
 
-        record_activity(
-            household.id,
-            user.id,
-            "item.purchased",
-            format!("Purchased \"{}\"", item.name),
-        )
-        .await;
+async fn purchase(item: &mut WishlistItem, savings_account_id: Option<Uuid>) -> laravel::Result<()> {
+    update!(item {
+        status: WishlistStatus::Purchased,
+        purchased_at: Some(laravel::now()),
+    })
+    .await?;
+
+    let Some(mut account) = lock_savings_account(item.household_id, savings_account_id).await? else {
+        return Ok(());
+    };
+
+    let price_minor = item.unit_price_minor.saturating_mul(i64::from(item.quantity.max(1)));
+    let rates = household_rate_map(item.household_id).await?;
+    let deducted_minor =
+        convert_minor(price_minor, &item.currency, &account.currency, &rates).min(account.balance_minor.max(0));
+
+    update!(account {
+        balance_minor: account.balance_minor - deducted_minor,
+    })
+    .await?;
+    update!(item {
+        deducted_account_id: Some(account.id),
+        deducted_minor: Some(deducted_minor),
+        deducted_currency: Some(account.currency.clone()),
+    })
+    .await?;
+
+    Ok(())
+}
+
+/// Returns a description of the money put back, if any.
+async fn undo_purchase(item: &mut WishlistItem) -> laravel::Result<Option<String>> {
+    let account = lock_savings_account(item.household_id, item.deducted_account_id).await?;
+    let deduction = item.deducted_minor.zip(item.deducted_currency.clone());
+
+    update!(item {
+        status: WishlistStatus::Planned,
+        purchased_at: None::<laravel::time::Timestamp>,
+        deducted_account_id: None::<Uuid>,
+        deducted_minor: None::<i64>,
+        deducted_currency: None::<String>,
+    })
+    .await?;
+
+    let (Some(mut account), Some((deducted_minor, currency))) = (account, deduction) else {
+        return Ok(None);
+    };
+    if deducted_minor == 0 {
+        return Ok(None);
     }
 
-    inertia::flash("toast", json!({ "color": "success", "title": "Status updated" }))?;
-    Ok(Redirect::back())
+    // The account's currency may have been changed since the purchase.
+    let rates = household_rate_map(item.household_id).await?;
+    let refund_minor = convert_minor(deducted_minor, &currency, &account.currency, &rates);
+    update!(account {
+        balance_minor: account.balance_minor.saturating_add(refund_minor),
+    })
+    .await?;
+
+    Ok(Some(format!(
+        "{:.2} {} to {}",
+        refund_minor as f64 / 100.0,
+        account.currency,
+        account.name
+    )))
+}
+
+async fn lock_savings_account(household_id: Uuid, id: Option<Uuid>) -> laravel::Result<Option<SavingsAccount>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+
+    SavingsAccount::query()
+        .filter(SavingsAccount::id.eq(id) & SavingsAccount::household_id.eq(household_id))
+        .lock_for_update()
+        .first()
+        .await
+}
+
+async fn household_rate_map(household_id: Uuid) -> laravel::Result<RateMap> {
+    let rates = ExchangeRate::query()
+        .filter(ExchangeRate::household_id.eq(household_id))
+        .get()
+        .await?;
+
+    Ok(build_rate_map(&rates))
 }
 
 pub async fn destroy_item(
